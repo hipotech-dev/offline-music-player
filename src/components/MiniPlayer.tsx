@@ -1,7 +1,7 @@
 import { usePlayerStore } from '@/stores/playerStore';
 import { AlbumArt } from './AlbumArt';
 import { MiniPlayIcon } from './TrackRow';
-import { NextIcon } from './icons';
+import { NextIcon, CloseIcon } from './icons';
 import './MiniPlayer.css';
 
 interface MiniPlayerProps {
@@ -15,6 +15,7 @@ export function MiniPlayer({ onOpen }: MiniPlayerProps) {
   const duration = usePlayerStore((s) => s.duration);
   const togglePlay = usePlayerStore((s) => s.togglePlay);
   const next = usePlayerStore((s) => s.next);
+  const stop = usePlayerStore((s) => s.stop);
 
   if (!currentTrack) return null;
 
@@ -50,6 +51,16 @@ export function MiniPlayer({ onOpen }: MiniPlayerProps) {
           aria-label="Next"
         >
           <NextIcon size={18} />
+        </button>
+        <button
+          className="mini-player__button mini-player__button--close"
+          onClick={(e) => {
+            e.stopPropagation();
+            stop();
+          }}
+          aria-label="Stop and remove from player"
+        >
+          <CloseIcon size={15} />
         </button>
       </div>
     </div>

@@ -41,8 +41,22 @@ export function updateMediaSessionMetadata(track: Track, artworkUrl: string | nu
     title: track.title,
     artist: track.artist,
     album: track.album,
-    artwork: artworkUrl ? [{ src: artworkUrl, sizes: '512x512', type: 'image/webp' }] : [],
+    // Fall back to the app icon when a track has no embedded artwork, so
+    // the lock screen / control center always shows something instead of
+    // a blank tile.
+    artwork: artworkUrl
+      ? [{ src: artworkUrl, sizes: '512x512', type: 'image/webp' }]
+      : [
+          { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
+          { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' },
+        ],
   });
+}
+
+export function clearMediaSessionMetadata(): void {
+  if (!isSupported) return;
+  navigator.mediaSession.metadata = null;
+  navigator.mediaSession.playbackState = 'none';
 }
 
 export function updateMediaSessionPlaybackState(state: 'playing' | 'paused' | 'none'): void {

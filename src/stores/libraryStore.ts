@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import * as lib from '@/services/storage/library';
 import type { Track, Album, Artist, Playlist, SortPreference } from '@/types/models';
 import { getSettings, updateSettings } from '@/services/storage/settings';
+import { saveArtwork } from '@/services/storage/artworkStore';
 
 interface LibraryStore {
   tracks: Track[];
@@ -16,8 +17,9 @@ interface LibraryStore {
   setSortPreference: (pref: SortPreference) => Promise<void>;
   toggleFavorite: (trackId: string) => Promise<void>;
   deleteTrack: (trackId: string) => Promise<void>;
+  deleteTracks: (trackIds: string[]) => Promise<void>;
   clearLibrary: () => Promise<void>;
-  updateTrackMetadata: (trackId: string, patch: Partial<Track>) => Promise<void>;
+  updateTrackMetadata: (trackId: string, patch: Partial<Track>, newArtworkBlob?: Blob | null) => Promise<void>;
 
   createPlaylist: (name: string) => Promise<Playlist>;
   renamePlaylist: (id: string, name: string) => Promise<void>;
@@ -64,8 +66,29 @@ export const useLibraryStore = create<LibraryStore>((set, get) => ({
   },
 
   deleteTrack: async (trackId) => {
-    await lib.deleteTrack(trackId);
-    await get().refresh();
+    await get().deleteTracks([trackId]);
+  },
+
+  // Deletes are a single pass over the DB (see services/storage/library.ts)
+  // and then patch local state directly instead of re-fetching every track,
+  // album, artist, playlist, and setting from IndexedDB — that full refresh
+  // is what made "Remove from Library" feel unresponsive, especially for
+  // multi-select deletes.
+  deleteTracks: async (trackIds) => {
+    if (trackIds.length === 0) return;
+    await lib.deleteTracks(trackIds);
+    const idSet = new Set(trackIds);
+    const [albums, artists, playlists] = await Promise.all([
+      lib.getAllAlbums(),
+      lib.getAllArtists(),
+      lib.getAllPlaylists(),
+    ]);
+    set((state) => ({
+      tracks: state.tracks.filter((t) => !idSet.has(t.id)),
+      albums,
+      artists,
+      playlists,
+    }));
   },
 
   clearLibrary: async () => {
@@ -73,12 +96,25 @@ export const useLibraryStore = create<LibraryStore>((set, get) => ({
     await get().refresh();
   },
 
-  updateTrackMetadata: async (trackId, patch) => {
-    const updated = await lib.updateTrack(trackId, patch);
+  updateTrackMetadata: async (trackId, patch, newArtworkBlob) => {
+    let artworkPatch: Partial<Track> = {};
+    if (newArtworkBlob !== undefined) {
+      if (newArtworkBlob) {
+        const artworkId = `art-${trackId}-${Date.now()}`;
+        await saveArtwork(artworkId, newArtworkBlob);
+        await lib.updateTrackArtwork(trackId, artworkId);
+        artworkPatch = { artworkId };
+      } else {
+        await lib.updateTrackArtwork(trackId, null);
+        artworkPatch = { artworkId: null };
+      }
+    }
+    const updated = await lib.updateTrack(trackId, { ...patch, ...artworkPatch });
     if (updated) {
       set({ tracks: get().tracks.map((t) => (t.id === trackId ? updated : t)) });
       await lib.rebuildAlbumsAndArtists();
-      set({ albums: await lib.getAllAlbums(), artists: await lib.getAllArtists() });
+      const [albums, artists] = await Promise.all([lib.getAllAlbums(), lib.getAllArtists()]);
+      set({ albums, artists });
     }
   },
 

@@ -26,7 +26,10 @@ export function AddToPlaylistSheet({ open, trackIds, onClose }: AddToPlaylistShe
     await addTracksToPlaylist(playlistId, trackIds);
     setAdded(playlistId);
     showToast(`Added to ${playlistName}`, { variant: 'success' });
-    setTimeout(onClose, 500);
+    // Brief enough to flash the checkmark without feeling like a stall —
+    // this used to be 500ms, which read as the sheet "hanging" after
+    // creating or picking a playlist.
+    setTimeout(onClose, 180);
   };
 
   const handleCreate = async () => {

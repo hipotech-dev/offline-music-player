@@ -223,6 +223,30 @@ export class PlayerEngine {
     if (this.currentObjectUrl) URL.revokeObjectURL(this.currentObjectUrl);
     this.listeners.clear();
   }
+
+  /** Stops playback entirely and clears the current track, so the mini
+   * player (and lock-screen controls) disappear rather than just pausing. */
+  stop(): void {
+    this.loadToken++; // invalidate any in-flight loadTrack()
+    this.audio.pause();
+    this.audio.removeAttribute('src');
+    this.audio.load();
+    if (this.currentObjectUrl) {
+      URL.revokeObjectURL(this.currentObjectUrl);
+      this.currentObjectUrl = null;
+    }
+    this.patch({
+      currentTrackId: null,
+      isPlaying: false,
+      isLoading: false,
+      position: 0,
+      duration: 0,
+      queue: [],
+      queueIndex: -1,
+      shuffleOrder: [],
+      error: null,
+    });
+  }
 }
 
 function describeMediaError(error: MediaError | null): string {

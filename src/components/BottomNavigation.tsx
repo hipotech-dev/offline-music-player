@@ -19,7 +19,7 @@ export function BottomNavigation() {
           end={end}
           className={({ isActive }) => `bottom-nav__item ${isActive ? 'bottom-nav__item--active' : ''}`}
         >
-          <Icon size={23} />
+          <Icon size={26} />
           <span>{label}</span>
         </NavLink>
       ))}

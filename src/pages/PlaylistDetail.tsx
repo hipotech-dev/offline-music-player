@@ -5,10 +5,11 @@ import { usePlayerStore } from '@/stores/playerStore';
 import { AlbumArt } from '@/components/AlbumArt';
 import { TrackRow } from '@/components/TrackRow';
 import { TrackActionsMenu } from '@/components/TrackActionsMenu';
+import { PickTracksSheet } from '@/components/PickTracksSheet';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { EmptyState } from '@/components/EmptyState';
 import { useToast } from '@/components/Toast';
-import { ChevronLeftIcon, EditIcon, PlayIcon, PlaylistIcon, ShuffleIcon, TrashIcon } from '@/components/icons';
+import { ChevronLeftIcon, EditIcon, PlayIcon, PlaylistIcon, PlusIcon, ShuffleIcon, TrashIcon } from '@/components/icons';
 import { pluralize, formatDuration } from '@/utils/format';
 import type { Track } from '@/types/models';
 import './DetailPage.css';
@@ -33,6 +34,7 @@ export function PlaylistDetail() {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [menuTrack, setMenuTrack] = useState<Track | null>(null);
   const [dragFrom, setDragFrom] = useState<number | null>(null);
+  const [addSongsOpen, setAddSongsOpen] = useState(false);
 
   const playlist = playlists.find((p) => p.id === decodeURIComponent(id));
   const playlistTracks = useMemo(() => {
@@ -94,6 +96,12 @@ export function PlaylistDetail() {
           </button>
           <button
             className="pill-button pill-button--secondary"
+            onClick={() => setAddSongsOpen(true)}
+          >
+            <PlusIcon size={16} /> Add Songs
+          </button>
+          <button
+            className="pill-button pill-button--secondary"
             onClick={() => {
               setNameDraft(playlist.name);
               setRenaming(true);
@@ -108,7 +116,16 @@ export function PlaylistDetail() {
       </div>
 
       {playlistTracks.length === 0 ? (
-        <EmptyState icon={<PlaylistIcon size={28} />} title="No songs yet" description="Add songs to this playlist from any song's menu." />
+        <EmptyState
+          icon={<PlaylistIcon size={28} />}
+          title="No songs yet"
+          description="Add songs to this playlist from your library."
+          action={
+            <button className="pill-button" onClick={() => setAddSongsOpen(true)}>
+              <PlusIcon size={16} /> Add Songs
+            </button>
+          }
+        />
       ) : (
         <ul>
           {playlistTracks.map((track, index) => (
@@ -142,6 +159,13 @@ export function PlaylistDetail() {
       )}
 
       <TrackActionsMenu track={menuTrack} onClose={() => setMenuTrack(null)} />
+
+      <PickTracksSheet
+        open={addSongsOpen}
+        playlistId={playlist.id}
+        existingTrackIds={ids}
+        onClose={() => setAddSongsOpen(false)}
+      />
 
       <ConfirmDialog
         open={confirmDelete}

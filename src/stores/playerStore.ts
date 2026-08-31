@@ -8,6 +8,7 @@ import {
   updateMediaSessionMetadata,
   updateMediaSessionPlaybackState,
   updateMediaSessionPosition,
+  clearMediaSessionMetadata,
 } from '@/services/media-session/mediaSession';
 import { getArtworkFullUrl } from '@/services/storage/artworkStore';
 import type { RepeatMode, Track } from '@/types/models';
@@ -27,6 +28,7 @@ interface PlayerStore extends PlayerSnapshot {
   reorderQueue: (fromIndex: number, toIndex: number) => void;
   clearQueue: () => void;
   togglePlay: () => void;
+  stop: () => void;
   next: () => Promise<void>;
   previous: () => Promise<void>;
   seekTo: (seconds: number) => void;
@@ -206,6 +208,26 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
     },
 
     togglePlay: () => playerEngine.togglePlay(),
+
+    // Dismisses the currently playing song from the mini player / lock
+    // screen entirely, rather than just pausing it.
+    stop: () => {
+      playerEngine.stop();
+      clearMediaSessionMetadata();
+      set({ currentTrack: null, currentArtworkUrl: null });
+      void savePlaybackState({
+        currentTrackId: null,
+        position: 0,
+        queue: [],
+        queueIndex: -1,
+        shuffleOrder: [],
+        shuffle: get().shuffle,
+        repeatMode: get().repeatMode,
+        volume: get().volume,
+        playbackRate: get().playbackRate,
+        updatedAt: Date.now(),
+      });
+    },
 
     next: async () => {
       const { queue, queueIndex, shuffle, shuffleOrder, repeatMode } = get();

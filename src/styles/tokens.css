@@ -34,7 +34,7 @@
   --space-6: 32px;
   --space-7: 48px;
 
-  --nav-height: 58px;
+  --nav-height: 64px;
   --mini-player-height: 64px;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);

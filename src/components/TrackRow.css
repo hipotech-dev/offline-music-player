@@ -4,6 +4,15 @@
   gap: var(--space-3);
   height: 100%;
   padding: 0 var(--space-4);
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: pan-y;
+}
+
+.track-row--selected {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
 }
 
 .track-row--active .track-row__title {
@@ -17,6 +26,23 @@
   display: flex;
   align-items: center;
   justify-content: center;
+}
+
+.track-row__checkbox {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 1.6px solid var(--text-tertiary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  flex-shrink: 0;
+}
+
+.track-row__checkbox--checked {
+  border-color: var(--accent);
+  background: var(--accent);
 }
 
 .track-row__index {
