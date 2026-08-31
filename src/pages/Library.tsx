@@ -61,7 +61,10 @@ export function Library() {
 
   return (
     <div className="page library-page">
-      <h1 className="page-title font-display">Library</h1>
+      <div className="library-page__header-row">
+        <h1 className="page-title font-display">Library</h1>
+        <AddMusicButton variant="icon" />
+      </div>
       <SegmentedTabs
         value={tab as LibraryTab}
         onChange={(v) => navigate(`/library/${v}`)}

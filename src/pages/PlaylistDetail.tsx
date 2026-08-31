@@ -158,7 +158,7 @@ export function PlaylistDetail() {
         </ul>
       )}
 
-      <TrackActionsMenu track={menuTrack} onClose={() => setMenuTrack(null)} />
+      <TrackActionsMenu track={menuTrack} onClose={() => setMenuTrack(null)} queueTrackIds={ids} />
 
       <PickTracksSheet
         open={addSongsOpen}

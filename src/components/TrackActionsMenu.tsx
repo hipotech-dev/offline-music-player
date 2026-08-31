@@ -23,11 +23,19 @@ import {
 interface TrackActionsMenuProps {
   track: Track | null;
   onClose: () => void;
+  /** Ordered track ids of the list this menu was opened from (Songs tab,
+   * an album, a playlist, a Home carousel, etc). When provided, "Play"
+   * starts that whole list as the queue positioned at this track, so
+   * lock-screen/hardware previous/next and in-app skip controls have
+   * somewhere to go. Without it, "Play" falls back to a single-track
+   * queue, which is why next/previous used to just replay the same song. */
+  queueTrackIds?: string[];
 }
 
-export function TrackActionsMenu({ track, onClose }: TrackActionsMenuProps) {
+export function TrackActionsMenu({ track, onClose, queueTrackIds }: TrackActionsMenuProps) {
   const navigate = useNavigate();
   const playTrackNow = usePlayerStore((s) => s.playTrackNow);
+  const playQueue = usePlayerStore((s) => s.playQueue);
   const playNext = usePlayerStore((s) => s.playNext);
   const addToQueue = usePlayerStore((s) => s.addToQueue);
   const toggleFavorite = useLibraryStore((s) => s.toggleFavorite);
@@ -59,8 +67,17 @@ export function TrackActionsMenu({ track, onClose }: TrackActionsMenuProps) {
   const album = albums.find((a) => a.trackIds.includes(activeTrack.id));
   const artist = artists.find((a) => a.trackIds.includes(activeTrack.id));
 
+  const playThisTrack = () => {
+    const index = queueTrackIds?.indexOf(activeTrack.id) ?? -1;
+    if (queueTrackIds && index !== -1) {
+      void playQueue(queueTrackIds, index);
+    } else {
+      void playTrackNow(activeTrack.id);
+    }
+  };
+
   const items: ActionSheetItem[] = [
-    { key: 'play', label: 'Play', icon: <PlayIcon size={18} />, onSelect: () => void playTrackNow(activeTrack.id) },
+    { key: 'play', label: 'Play', icon: <PlayIcon size={18} />, onSelect: playThisTrack },
     { key: 'play-next', label: 'Play Next', icon: <NextIcon size={18} />, onSelect: () => playNext(activeTrack.id) },
     { key: 'add-queue', label: 'Add to Queue', icon: <QueueIcon size={18} />, onSelect: () => addToQueue(activeTrack.id) },
     {

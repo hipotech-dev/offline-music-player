@@ -125,7 +125,11 @@ export function TrackList({
           ))}
         </div>
       )}
-      <TrackActionsMenu track={menuTrack} onClose={() => setMenuTrack(null)} />
+      <TrackActionsMenu
+        track={menuTrack}
+        onClose={() => setMenuTrack(null)}
+        queueTrackIds={tracks.map((t) => t.id)}
+      />
       <AddToPlaylistSheet
         open={bulkAddOpen}
         trackIds={selectedTrackIds}
