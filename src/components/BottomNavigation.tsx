@@ -12,17 +12,21 @@ const ITEMS = [
 export function BottomNavigation() {
   return (
     <nav className="bottom-nav" aria-label="Main navigation">
-      {ITEMS.map(({ to, label, icon: Icon, end }) => (
-        <NavLink
-          key={to}
-          to={to}
-          end={end}
-          className={({ isActive }) => `bottom-nav__item ${isActive ? 'bottom-nav__item--active' : ''}`}
-        >
-          <Icon size={26} />
-          <span>{label}</span>
-        </NavLink>
-      ))}
+      <div className="bottom-nav__pill">
+        {ITEMS.map(({ to, label, icon: Icon, end }) => (
+          <NavLink
+            key={to}
+            to={to}
+            end={end}
+            className={({ isActive }) => `bottom-nav__item ${isActive ? 'bottom-nav__item--active' : ''}`}
+          >
+            <span className="bottom-nav__item-content">
+              <Icon size={22} />
+              <span>{label}</span>
+            </span>
+          </NavLink>
+        ))}
+      </div>
     </nav>
   );
 }

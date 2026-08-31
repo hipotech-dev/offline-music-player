@@ -52,6 +52,18 @@
   background: var(--surface);
 }
 
+.pick-tracks-sheet__list .track-row {
+  border-bottom: 1px solid var(--border);
+}
+
+.pick-tracks-sheet__list .track-row:last-child {
+  border-bottom: none;
+}
+
+.pick-tracks-sheet__list .track-row:active {
+  background: var(--surface-hover);
+}
+
 .pick-tracks-sheet__empty {
   display: flex;
   flex-direction: column;
