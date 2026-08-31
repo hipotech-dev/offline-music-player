@@ -148,6 +148,13 @@ export const ChevronLeftIcon = (p: IconProps) => (
   </svg>
 );
 
+export const CameraIcon = (p: IconProps) => (
+  <svg {...base(p)}>
+    <path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h2l1-1.8A1 1 0 0 1 9.36 4.7h5.28a1 1 0 0 1 .86.5L16.5 7h2A1.5 1.5 0 0 1 20 8.5v9A1.5 1.5 0 0 1 18.5 19h-13A1.5 1.5 0 0 1 4 17.5v-9Z" />
+    <circle cx="12" cy="13" r="3.4" />
+  </svg>
+);
+
 export const CloseIcon = (p: IconProps) => (
   <svg {...base(p)}>
     <path d="M6 6l12 12M18 6 6 18" />
@@ -198,6 +205,18 @@ export const UploadIcon = (p: IconProps) => (
   <svg {...base(p)}>
     <path d="M12 16V4M7 9l5-5 5 5" />
     <path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" />
+  </svg>
+);
+
+// A music note paired with a plus mark — used for the "Add Music" import
+// entry point. Distinct from UploadIcon (which reads as the iOS share
+// glyph) so the action clearly communicates "add a song" rather than
+// "share/export".
+export const AddMusicIcon = (p: IconProps) => (
+  <svg {...base(p)}>
+    <circle cx="7.4" cy="17.6" r="2.35" fill="currentColor" stroke="none" />
+    <path d="M9.7 17.6V6.4l4.6-1.2v3.9" />
+    <path d="M18.4 4.6v6.2M15.3 7.7h6.2" />
   </svg>
 );
 

@@ -2,8 +2,27 @@
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  height: 100%;
+  /* Not `height: 100%` — this component is used both inside VirtualList
+   * (where each row sits in a wrapper with an explicit, fixed itemHeight)
+   * and directly mapped into a plain scrolling list (e.g. the "Add Songs"
+   * picker). In the second case there is no per-row wrapper height to
+   * inherit, but the *list container* itself often does have a definite
+   * height (it's a flex:1 child of a fixed-height sheet) — so
+   * `height: 100%` would resolve against the whole scrollable area, not
+   * a single row, stretching one or two results to fill the entire sheet
+   * with huge gaps between them. min-height keeps every row a consistent,
+   * compact size in both contexts. */
+  min-height: 64px;
   padding: 0 var(--space-4);
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: pan-y;
+}
+
+.track-row--selected {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
 }
 
 .track-row--active .track-row__title {
@@ -17,6 +36,23 @@
   display: flex;
   align-items: center;
   justify-content: center;
+}
+
+.track-row__checkbox {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 1.6px solid var(--text-tertiary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  flex-shrink: 0;
+}
+
+.track-row__checkbox--checked {
+  border-color: var(--accent);
+  background: var(--accent);
 }
 
 .track-row__index {

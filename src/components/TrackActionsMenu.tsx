@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { Track } from '@/types/models';
 import { usePlayerStore } from '@/stores/playerStore';
@@ -23,11 +23,19 @@ import {
 interface TrackActionsMenuProps {
   track: Track | null;
   onClose: () => void;
+  /** Ordered track ids of the list this menu was opened from (Songs tab,
+   * an album, a playlist, a Home carousel, etc). When provided, "Play"
+   * starts that whole list as the queue positioned at this track, so
+   * lock-screen/hardware previous/next and in-app skip controls have
+   * somewhere to go. Without it, "Play" falls back to a single-track
+   * queue, which is why next/previous used to just replay the same song. */
+  queueTrackIds?: string[];
 }
 
-export function TrackActionsMenu({ track, onClose }: TrackActionsMenuProps) {
+export function TrackActionsMenu({ track, onClose, queueTrackIds }: TrackActionsMenuProps) {
   const navigate = useNavigate();
   const playTrackNow = usePlayerStore((s) => s.playTrackNow);
+  const playQueue = usePlayerStore((s) => s.playQueue);
   const playNext = usePlayerStore((s) => s.playNext);
   const addToQueue = usePlayerStore((s) => s.addToQueue);
   const toggleFavorite = useLibraryStore((s) => s.toggleFavorite);
@@ -40,15 +48,38 @@ export function TrackActionsMenu({ track, onClose }: TrackActionsMenuProps) {
   const [editOpen, setEditOpen] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
 
-  if (!track) return null;
+  // The ActionSheet's onSelect handlers open a sub-dialog (Edit Song Info,
+  // Add to Playlist) *and then* the sheet calls onClose(), which the parent
+  // uses to clear its `track` state. If this component unmounted the
+  // instant `track` went null (as `if (!track) return null` would do), the
+  // sub-dialog we just asked to open would be torn down in the same tick,
+  // before it ever had a chance to render — so "Edit Song Info" appeared to
+  // do nothing on the first tap. Caching the last non-null track keeps this
+  // component (and any sub-dialog it opened) alive after the sheet itself
+  // closes; only the ActionSheet's `open` prop tracks the live `track`.
+  const [activeTrack, setActiveTrack] = useState<Track | null>(track);
+  useEffect(() => {
+    if (track) setActiveTrack(track);
+  }, [track]);
 
-  const album = albums.find((a) => a.trackIds.includes(track.id));
-  const artist = artists.find((a) => a.trackIds.includes(track.id));
+  if (!activeTrack) return null;
+
+  const album = albums.find((a) => a.trackIds.includes(activeTrack.id));
+  const artist = artists.find((a) => a.trackIds.includes(activeTrack.id));
+
+  const playThisTrack = () => {
+    const index = queueTrackIds?.indexOf(activeTrack.id) ?? -1;
+    if (queueTrackIds && index !== -1) {
+      void playQueue(queueTrackIds, index);
+    } else {
+      void playTrackNow(activeTrack.id);
+    }
+  };
 
   const items: ActionSheetItem[] = [
-    { key: 'play', label: 'Play', icon: <PlayIcon size={18} />, onSelect: () => void playTrackNow(track.id) },
-    { key: 'play-next', label: 'Play Next', icon: <NextIcon size={18} />, onSelect: () => playNext(track.id) },
-    { key: 'add-queue', label: 'Add to Queue', icon: <QueueIcon size={18} />, onSelect: () => addToQueue(track.id) },
+    { key: 'play', label: 'Play', icon: <PlayIcon size={18} />, onSelect: playThisTrack },
+    { key: 'play-next', label: 'Play Next', icon: <NextIcon size={18} />, onSelect: () => playNext(activeTrack.id) },
+    { key: 'add-queue', label: 'Add to Queue', icon: <QueueIcon size={18} />, onSelect: () => addToQueue(activeTrack.id) },
     {
       key: 'add-playlist',
       label: 'Add to Playlist',
@@ -57,9 +88,9 @@ export function TrackActionsMenu({ track, onClose }: TrackActionsMenuProps) {
     },
     {
       key: 'favorite',
-      label: track.favorite ? 'Remove from Favorites' : 'Add to Favorites',
-      icon: <HeartIcon size={18} filled={track.favorite} />,
-      onSelect: () => void toggleFavorite(track.id),
+      label: activeTrack.favorite ? 'Remove from Favorites' : 'Add to Favorites',
+      icon: <HeartIcon size={18} filled={activeTrack.favorite} />,
+      onSelect: () => void toggleFavorite(activeTrack.id),
     },
     ...(album
       ? [
@@ -93,9 +124,19 @@ export function TrackActionsMenu({ track, onClose }: TrackActionsMenuProps) {
 
   return (
     <>
-      <ActionSheet open title={track.title} subtitle={track.artist || 'Unknown Artist'} items={items} onClose={onClose} />
-      <AddToPlaylistSheet open={addToPlaylistOpen} trackIds={[track.id]} onClose={() => setAddToPlaylistOpen(false)} />
-      {editOpen && <EditMetadataDialog track={track} onClose={() => setEditOpen(false)} />}
+      <ActionSheet
+        open={track != null}
+        title={activeTrack.title}
+        subtitle={activeTrack.artist || 'Unknown Artist'}
+        items={items}
+        onClose={onClose}
+      />
+      <AddToPlaylistSheet
+        open={addToPlaylistOpen}
+        trackIds={[activeTrack.id]}
+        onClose={() => setAddToPlaylistOpen(false)}
+      />
+      {editOpen && <EditMetadataDialog track={activeTrack} onClose={() => setEditOpen(false)} />}
       <ConfirmDialog
         open={confirmRemove}
         title="Remove from library?"
@@ -103,7 +144,7 @@ export function TrackActionsMenu({ track, onClose }: TrackActionsMenuProps) {
         confirmLabel="Remove"
         destructive
         onConfirm={async () => {
-          await deleteTrack(track.id);
+          await deleteTrack(activeTrack.id);
           setConfirmRemove(false);
           showToast('Removed from library', { variant: 'success' });
           onClose();

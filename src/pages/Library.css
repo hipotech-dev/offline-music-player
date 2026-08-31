@@ -4,6 +4,18 @@
   overflow: hidden;
 }
 
+.library-page__header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.library-page__header-row .page-title {
+  flex: 1;
+  min-width: 0;
+}
+
 .library-page__songs {
   position: relative;
   display: flex;

@@ -32,18 +32,64 @@ export async function updateTrack(id: string, patch: Partial<Track>): Promise<Tr
 }
 
 export async function deleteTrack(id: string): Promise<void> {
+  await deleteTracks([id]);
+}
+
+/** Deletes many tracks in one pass. Used by both single-track removal and
+ * bulk "select and delete" — doing the table scans (artwork usage check,
+ * playlist membership, album/artist rebuild) once for the whole batch
+ * instead of once per track is what keeps this responsive for multi-select
+ * deletes, and it's what single-track deleteTrack() delegates to now too. */
+export async function deleteTracks(ids: string[]): Promise<void> {
+  if (ids.length === 0) return;
   const db = await getDB();
-  const track = await db.get('tracks', id);
-  await db.delete('tracks', id);
-  await deleteAudioBlob(id);
-  if (track?.artworkId) {
-    // Only delete artwork if no other track references it
-    const all = await db.getAll('tracks');
-    const stillUsed = all.some((t) => t.artworkId === track.artworkId);
-    if (!stillUsed) await deleteArtwork(track.artworkId);
+  const idSet = new Set(ids);
+
+  const allBefore = await db.getAll('tracks');
+  const toDelete = allBefore.filter((t) => idSet.has(t.id));
+  if (toDelete.length === 0) return;
+
+  const tx = db.transaction('tracks', 'readwrite');
+  await Promise.all(ids.map((id) => tx.store.delete(id)));
+  await tx.done;
+
+  await Promise.all(toDelete.map((t) => deleteAudioBlob(t.id)));
+
+  const remaining = allBefore.filter((t) => !idSet.has(t.id));
+  const stillUsedArtwork = new Set(remaining.map((t) => t.artworkId).filter((a): a is string => !!a));
+  const artworkToDelete = new Set(
+    toDelete.map((t) => t.artworkId).filter((a): a is string => !!a && !stillUsedArtwork.has(a))
+  );
+  await Promise.all([...artworkToDelete].map((a) => deleteArtwork(a)));
+
+  const playlists = await db.getAll('playlists');
+  const ptx = db.transaction('playlists', 'readwrite');
+  for (const p of playlists) {
+    if (p.trackIds.some((tid) => idSet.has(tid))) {
+      await ptx.store.put({ ...p, trackIds: p.trackIds.filter((tid) => !idSet.has(tid)), updatedAt: Date.now() });
+    }
   }
-  await removeTrackFromAllPlaylists(id);
+  await ptx.done;
+
   await rebuildAlbumsAndArtists();
+}
+
+/** Swaps a track's artwork, cleaning up the previous artwork blob if
+ * nothing else in the library still references it. */
+export async function updateTrackArtwork(id: string, newArtworkId: string | null): Promise<Track | undefined> {
+  const db = await getDB();
+  const existing = await db.get('tracks', id);
+  if (!existing) return undefined;
+  const previousArtworkId = existing.artworkId;
+  const updated = { ...existing, artworkId: newArtworkId, modifiedAt: Date.now() };
+  await db.put('tracks', updated);
+
+  if (previousArtworkId && previousArtworkId !== newArtworkId) {
+    const all = await db.getAll('tracks');
+    const stillUsed = all.some((t) => t.artworkId === previousArtworkId);
+    if (!stillUsed) await deleteArtwork(previousArtworkId);
+  }
+  return updated;
 }
 
 export async function clearLibrary(): Promise<void> {

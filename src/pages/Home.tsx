@@ -7,17 +7,24 @@ import { HorizontalScroller, PlaylistCard } from '@/components/Cards';
 import { TrackRow } from '@/components/TrackRow';
 import { TrackActionsMenu } from '@/components/TrackActionsMenu';
 import { usePlayerStore } from '@/stores/playerStore';
-import { UploadIcon, SearchIcon } from '@/components/icons';
+import { UploadIcon, SearchIcon, SettingsIcon } from '@/components/icons';
 import { greetingForNow } from '@/utils/format';
 import { useState } from 'react';
 import type { Track } from '@/types/models';
 import './Home.css';
 
-function CompactTrackScroller({ tracks, onOpenMenu }: { tracks: Track[]; onOpenMenu: (t: Track) => void }) {
+function CompactTrackScroller({
+  tracks,
+  onOpenMenu,
+}: {
+  tracks: Track[];
+  onOpenMenu: (t: Track, queueTrackIds: string[]) => void;
+}) {
   const currentTrackId = usePlayerStore((s) => s.currentTrackId);
   const isPlaying = usePlayerStore((s) => s.isPlaying);
   const playQueue = usePlayerStore((s) => s.playQueue);
   const toggleFavorite = useLibraryStore((s) => s.toggleFavorite);
+  const trackIds = tracks.map((t) => t.id);
 
   return (
     <div className="home-compact-list">
@@ -27,9 +34,9 @@ function CompactTrackScroller({ tracks, onOpenMenu }: { tracks: Track[]; onOpenM
           track={track}
           isActive={track.id === currentTrackId}
           isPlaying={isPlaying}
-          onPlay={() => void playQueue(tracks.map((t) => t.id), index)}
+          onPlay={() => void playQueue(trackIds, index)}
           onToggleFavorite={() => void toggleFavorite(track.id)}
-          onOpenMenu={() => onOpenMenu(track)}
+          onOpenMenu={() => onOpenMenu(track, trackIds)}
         />
       ))}
     </div>
@@ -42,6 +49,11 @@ export function Home() {
   const playlists = useLibraryStore((s) => s.playlists);
   const loaded = useLibraryStore((s) => s.loaded);
   const [menuTrack, setMenuTrack] = useState<Track | null>(null);
+  const [menuQueueTrackIds, setMenuQueueTrackIds] = useState<string[]>([]);
+  const openMenu = (t: Track, queueTrackIds: string[]) => {
+    setMenuTrack(t);
+    setMenuQueueTrackIds(queueTrackIds);
+  };
 
   const recentlyPlayed = useMemo(
     () =>
@@ -57,6 +69,9 @@ export function Home() {
   if (loaded && tracks.length === 0) {
     return (
       <div className="page home-empty">
+        <button className="home-settings-button home-settings-button--floating" onClick={() => navigate('/settings')} aria-label="Settings">
+          <SettingsIcon size={22} />
+        </button>
         <EmptyState
           icon={<UploadIcon size={28} />}
           title="Your music lives here"
@@ -69,7 +84,12 @@ export function Home() {
 
   return (
     <div className="page">
-      <h1 className="page-title font-display">{greetingForNow()}</h1>
+      <div className="home-header-row">
+        <h1 className="page-title font-display">{greetingForNow()}</h1>
+        <button className="home-settings-button" onClick={() => navigate('/settings')} aria-label="Settings">
+          <SettingsIcon size={22} />
+        </button>
+      </div>
       <button className="home-search-trigger" onClick={() => navigate('/search')} aria-label="Search music">
         <SearchIcon size={18} className="text-tertiary" />
         <span className="text-tertiary">Search music...</span>
@@ -80,7 +100,7 @@ export function Home() {
           <div className="section-heading">
             <h2 className="section-title font-display">Recently Played</h2>
           </div>
-          <CompactTrackScroller tracks={recentlyPlayed} onOpenMenu={setMenuTrack} />
+          <CompactTrackScroller tracks={recentlyPlayed} onOpenMenu={openMenu} />
         </section>
       )}
 
@@ -89,7 +109,7 @@ export function Home() {
           <div className="section-heading">
             <h2 className="section-title font-display">Recently Added</h2>
           </div>
-          <CompactTrackScroller tracks={recentlyAdded} onOpenMenu={setMenuTrack} />
+          <CompactTrackScroller tracks={recentlyAdded} onOpenMenu={openMenu} />
         </section>
       )}
 
@@ -101,7 +121,7 @@ export function Home() {
               See all
             </button>
           </div>
-          <CompactTrackScroller tracks={favorites} onOpenMenu={setMenuTrack} />
+          <CompactTrackScroller tracks={favorites} onOpenMenu={openMenu} />
         </section>
       )}
 
@@ -121,7 +141,7 @@ export function Home() {
         </section>
       )}
 
-      <TrackActionsMenu track={menuTrack} onClose={() => setMenuTrack(null)} />
+      <TrackActionsMenu track={menuTrack} onClose={() => setMenuTrack(null)} queueTrackIds={menuQueueTrackIds} />
     </div>
   );
 }

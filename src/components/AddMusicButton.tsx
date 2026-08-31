@@ -1,10 +1,10 @@
 import { useRef } from 'react';
 import { useImport } from '@/features/import/ImportProvider';
-import { UploadIcon } from './icons';
+import { UploadIcon, AddMusicIcon } from './icons';
 import './AddMusicButton.css';
 
 interface AddMusicButtonProps {
-  variant?: 'primary' | 'compact';
+  variant?: 'primary' | 'compact' | 'icon';
 }
 
 export function AddMusicButton({ variant = 'primary' }: AddMusicButtonProps) {
@@ -16,9 +16,14 @@ export function AddMusicButton({ variant = 'primary' }: AddMusicButtonProps) {
       <button
         className={`add-music-button add-music-button--${variant}`}
         onClick={() => inputRef.current?.click()}
+        aria-label="Add Music"
       >
-        <UploadIcon size={variant === 'compact' ? 16 : 20} />
-        Add Music
+        {variant === 'icon' ? (
+          <AddMusicIcon size={24} />
+        ) : (
+          <UploadIcon size={variant === 'compact' ? 16 : 20} />
+        )}
+        {variant !== 'icon' && 'Add Music'}
       </button>
       <input
         ref={inputRef}
