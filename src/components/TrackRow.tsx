@@ -123,7 +123,7 @@ export function TrackRow({
   );
 }
 
-function PlayingIndicator() {
+export function PlayingIndicator() {
   return (
     <span className="playing-indicator" aria-hidden="true">
       <span />

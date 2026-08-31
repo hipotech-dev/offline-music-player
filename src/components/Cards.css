@@ -45,6 +45,35 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  /* Cards are plain <button>s for tracks (unlike the <Link> album/playlist
+     cards), so text alignment isn't inherited from anywhere — set it
+     explicitly rather than relying on a browser default. */
+  text-align: left;
+}
+
+/* Track cards are buttons, not links — reset the parts a plain <button>
+   doesn't give us for free so it matches AlbumCard/PlaylistCard exactly. */
+.media-card--track {
+  text-align: left;
+  cursor: pointer;
+}
+
+.media-card__art-wrap {
+  position: relative;
+}
+
+.media-card__now-playing {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.45);
+  border-radius: var(--radius-md);
+}
+
+.media-card__title--active {
+  color: var(--accent);
 }
 
 .media-card__subtitle {
