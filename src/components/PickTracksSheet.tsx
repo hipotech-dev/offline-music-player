@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { useLibraryStore } from '@/stores/libraryStore';
 import { useToast } from './Toast';
 import { TrackRow } from './TrackRow';
+import { AddMusicButton } from './AddMusicButton';
 import { SearchIcon, CloseIcon } from './icons';
 import { pluralize } from '@/utils/format';
 import './ActionSheet.css';
@@ -93,7 +94,18 @@ export function PickTracksSheet({ open, playlistId, existingTrackIds, onClose }:
         </div>
 
         <div className="pick-tracks-sheet__list scroll-area">
-          {filtered.length === 0 ? (
+          {tracks.length === 0 ? (
+            // Nothing in the library at all yet — before this, a person
+            // trying to add songs to a playlist from an empty library had
+            // no way out of this sheet except Cancel. Surface the same
+            // "Add Music" import-from-Files entry point used elsewhere so
+            // they can import songs without leaving the flow.
+            <div className="pick-tracks-sheet__empty">
+              <p className="text-secondary">Your library is empty.</p>
+              <p className="text-tertiary">Import songs from Files, then add them to this playlist.</p>
+              <AddMusicButton variant="compact" />
+            </div>
+          ) : filtered.length === 0 ? (
             <p className="add-to-playlist__empty text-secondary">No songs found.</p>
           ) : (
             filtered.map((track) => (

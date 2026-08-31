@@ -61,6 +61,19 @@ export class PlayerEngine {
   constructor() {
     this.audio = new Audio();
     this.audio.preload = 'auto';
+    // iOS Safari's Now Playing widget (lock screen / control center) only
+    // reliably keeps the Media Session — and its previous/next/play/pause
+    // buttons — alive for an <audio> element that's actually attached to
+    // the document. An element created with `new Audio()` but never
+    // inserted into the DOM works for in-app playback, but iOS can drop or
+    // never show the lock-screen transport controls for it, especially
+    // once the tab is backgrounded. Keep it in the DOM (invisible) so the
+    // OS treats it as a real, persistent playback session.
+    this.audio.setAttribute('playsinline', 'true');
+    this.audio.style.display = 'none';
+    if (typeof document !== 'undefined' && document.body) {
+      document.body.appendChild(this.audio);
+    }
     this.bindAudioEvents();
   }
 

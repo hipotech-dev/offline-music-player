@@ -194,6 +194,36 @@ p {
   display: flex;
   gap: var(--space-3);
   margin-top: var(--space-2);
+  /* Playlists (Play/Shuffle/Add Songs/Rename/Delete) can have more pill
+   * buttons than fit a phone-width screen. Without a way to scroll, the
+   * flex row simply overflowed the viewport on both sides — the first
+   * button (Play, in accent purple) ended up clipped and stuck behind the
+   * left edge of the screen instead of being reachable. Let the row itself
+   * scroll horizontally instead, and keep it centered when everything
+   * already fits. */
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  padding: 0 var(--space-4);
+  /* Plain `center` on an overflowing flex container can clip the start of
+   * the content in browsers without `justify-content: safe center`
+   * support (notably older iOS Safari) — exactly the "stuck off-screen"
+   * bug this fixes. flex-start keeps every button reachable by scrolling
+   * on every browser; on wide screens where nothing overflows, wrap it in
+   * an auto-margin trick instead so it still looks centered. */
+  justify-content: flex-start;
+}
+
+@media (min-width: 480px) {
+  .detail-header__actions {
+    justify-content: center;
+  }
+}
+
+.detail-header__actions::-webkit-scrollbar {
+  display: none;
 }
 
 .pill-button {
@@ -206,6 +236,8 @@ p {
   color: white;
   font-weight: 600;
   font-size: 14px;
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .pill-button--secondary {

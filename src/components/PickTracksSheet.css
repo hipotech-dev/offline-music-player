@@ -52,6 +52,20 @@
   background: var(--surface);
 }
 
+.pick-tracks-sheet__empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  text-align: center;
+  padding: var(--space-6) var(--space-4);
+}
+
+.pick-tracks-sheet__empty .add-music-button {
+  margin-top: var(--space-2);
+}
+
 .pick-tracks-sheet__confirm {
   margin-top: var(--space-3);
   width: 100%;

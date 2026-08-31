@@ -8,6 +8,7 @@ export interface MediaSessionHandlers {
   onSeekBackward: (offsetSeconds: number) => void;
   onSeekForward: (offsetSeconds: number) => void;
   onSeekTo: (seconds: number) => void;
+  onStop?: () => void;
 }
 
 const isSupported = typeof navigator !== 'undefined' && 'mediaSession' in navigator;
@@ -16,23 +17,38 @@ const isSupported = typeof navigator !== 'undefined' && 'mediaSession' in naviga
  * media keys work where the platform supports it. iOS Safari's support has
  * historically been partial and version-dependent (particularly for
  * background tabs), so this degrades silently rather than promising
- * behavior WebKit doesn't guarantee. */
+ * behavior WebKit doesn't guarantee.
+ *
+ * Each action is registered in its own try/catch: some browsers throw for
+ * action names they don't recognize (e.g. 'stop' on older WebKit), and a
+ * single throw used to abort the whole function — silently skipping every
+ * handler after the one that failed, including 'previoustrack' and
+ * 'nexttrack'. That's why the skip/back buttons could go missing from the
+ * lock screen entirely on some devices even though the code "registered"
+ * them. */
 export function registerMediaSessionHandlers(handlers: MediaSessionHandlers): void {
   if (!isSupported) return;
   const ms = navigator.mediaSession;
-  try {
-    ms.setActionHandler('play', handlers.onPlay);
-    ms.setActionHandler('pause', handlers.onPause);
-    ms.setActionHandler('previoustrack', handlers.onPreviousTrack);
-    ms.setActionHandler('nexttrack', handlers.onNextTrack);
-    ms.setActionHandler('seekbackward', (details) => handlers.onSeekBackward(details.seekOffset ?? 10));
-    ms.setActionHandler('seekforward', (details) => handlers.onSeekForward(details.seekOffset ?? 10));
-    ms.setActionHandler('seekto', (details) => {
-      if (details.seekTime != null) handlers.onSeekTo(details.seekTime);
-    });
-  } catch {
-    // Some browsers throw for unsupported action names — safe to ignore.
-  }
+
+  const safeSet = (action: MediaSessionAction, handler: MediaSessionActionHandler | null) => {
+    try {
+      ms.setActionHandler(action, handler);
+    } catch {
+      // Some browsers throw for unsupported action names — safe to ignore,
+      // and must not prevent the remaining handlers from registering.
+    }
+  };
+
+  safeSet('play', handlers.onPlay);
+  safeSet('pause', handlers.onPause);
+  safeSet('previoustrack', handlers.onPreviousTrack);
+  safeSet('nexttrack', handlers.onNextTrack);
+  safeSet('seekbackward', (details) => handlers.onSeekBackward(details.seekOffset ?? 10));
+  safeSet('seekforward', (details) => handlers.onSeekForward(details.seekOffset ?? 10));
+  safeSet('seekto', (details) => {
+    if (details.seekTime != null) handlers.onSeekTo(details.seekTime);
+  });
+  if (handlers.onStop) safeSet('stop', handlers.onStop);
 }
 
 export function updateMediaSessionMetadata(track: Track, artworkUrl: string | null): void {
