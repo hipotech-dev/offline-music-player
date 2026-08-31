@@ -1,0 +1,10 @@
+.search-page__bar {
+  padding: 0 var(--space-4) var(--space-4);
+}
+
+.search-page__playlists {
+  display: flex;
+  gap: var(--space-4);
+  overflow-x: auto;
+  padding: 0 var(--space-4) var(--space-2);
+}

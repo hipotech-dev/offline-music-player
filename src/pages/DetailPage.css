@@ -1,0 +1,23 @@
+.detail-page {
+  display: flex;
+  flex-direction: column;
+}
+
+.detail-header__art--round {
+  border-radius: 50%;
+  background: var(--surface-raised);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-tertiary);
+}
+
+.detail-header__rename-input {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 22px;
+  text-align: center;
+  background: var(--surface-raised);
+  border-radius: var(--radius-sm);
+  padding: var(--space-1) var(--space-3);
+}
