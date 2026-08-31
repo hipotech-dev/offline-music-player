@@ -1,0 +1,25 @@
+.segmented-tabs {
+  display: flex;
+  gap: var(--space-1);
+  background: var(--surface-raised);
+  border-radius: var(--radius-pill);
+  padding: 3px;
+  margin: 0 var(--space-4) var(--space-3);
+  overflow-x: auto;
+}
+
+.segmented-tabs__item {
+  flex: 1;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-pill);
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.segmented-tabs__item--active {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15);
+}

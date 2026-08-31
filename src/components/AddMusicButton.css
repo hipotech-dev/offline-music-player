@@ -1,0 +1,23 @@
+.add-music-button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  background: var(--accent);
+  color: white;
+  font-weight: 600;
+  border-radius: var(--radius-pill);
+}
+
+.add-music-button--primary {
+  padding: var(--space-3) var(--space-6);
+  font-size: 15px;
+}
+
+.add-music-button--compact {
+  padding: var(--space-2) var(--space-4);
+  font-size: 13.5px;
+}
+
+.add-music-button:active {
+  transform: scale(0.97);
+}

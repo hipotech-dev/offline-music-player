@@ -1,0 +1,96 @@
+/*
+  Design tokens for the offline music player.
+
+  Direction: a calm, native-feeling iOS music app. Rather than importing
+  webfonts (which would mean a network fetch fighting the app's own
+  offline-first promise), typography leans into the platform's own system
+  font stack — the same choice Apple's Music app makes — with a distinct
+  scale: large, tightly-tracked display type for titles, comfortable body
+  text, and tabular monospace for durations/timestamps/file sizes so
+  numbers in lists line up instead of jittering.
+
+  A single restrained accent (violet) carries all interactive states.
+  Album artwork — not chrome — is the primary visual element throughout;
+  the one deliberate flourish is an "ambient glow" on the Now Playing
+  screen, a soft wash of color sampled from the current artwork itself
+  (see utils/ambientColor.ts).
+*/
+
+:root {
+  --font-display: -apple-system, 'SF Pro Display', 'Segoe UI', system-ui, sans-serif;
+  --font-body: -apple-system, 'SF Pro Text', 'Segoe UI', system-ui, sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', 'Cascadia Mono', 'Menlo', monospace;
+
+  --radius-sm: 8px;
+  --radius-md: 14px;
+  --radius-lg: 20px;
+  --radius-pill: 999px;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+
+  --nav-height: 58px;
+  --mini-player-height: 64px;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+
+  --ease-standard: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --duration-fast: 120ms;
+  --duration-base: 220ms;
+
+  --accent-h: 249;
+  --accent-s: 74%;
+  --accent-l: 66%;
+  --accent: hsl(var(--accent-h) var(--accent-s) var(--accent-l));
+  --accent-strong: hsl(var(--accent-h) var(--accent-s) 58%);
+  --favorite: #ff5c7a;
+  --danger: #ff6b6b;
+  --warning: #f5b849;
+  --success: #3dd68c;
+}
+
+:root,
+[data-theme='dark'] {
+  --bg: #0b0b0d;
+  --surface: #17171b;
+  --surface-raised: #1f1f24;
+  --surface-hover: #26262c;
+  --border: rgba(255, 255, 255, 0.09);
+  --text: #f5f5f7;
+  --text-secondary: #9c9ca6;
+  --text-tertiary: #6b6b74;
+  --overlay-scrim: rgba(0, 0, 0, 0.55);
+  color-scheme: dark;
+}
+
+[data-theme='light'] {
+  --bg: #faf9f8;
+  --surface: #ffffff;
+  --surface-raised: #f2f1ef;
+  --surface-hover: #ebeae7;
+  --border: rgba(10, 10, 15, 0.09);
+  --text: #17171a;
+  --text-secondary: #68686f;
+  --text-tertiary: #9a9aa1;
+  --overlay-scrim: rgba(20, 20, 25, 0.35);
+  --accent-l: 56%;
+  color-scheme: light;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}

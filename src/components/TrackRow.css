@@ -1,0 +1,121 @@
+.track-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  height: 100%;
+  padding: 0 var(--space-4);
+}
+
+.track-row--active .track-row__title {
+  color: var(--accent);
+}
+
+.track-row__play-area {
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.track-row__index {
+  font-size: 14px;
+  width: 100%;
+  text-align: center;
+}
+
+.track-row__main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  text-align: left;
+  padding: var(--space-2) 0;
+}
+
+.track-row__title {
+  font-size: 15.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.track-row__subtitle {
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.track-row__favorite {
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-tertiary);
+}
+
+.track-row__favorite--active {
+  color: var(--favorite);
+}
+
+.track-row__duration {
+  flex-shrink: 0;
+  font-size: 13px;
+  min-width: 38px;
+  text-align: right;
+}
+
+.track-row__menu {
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-secondary);
+}
+
+.playing-indicator {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 14px;
+}
+
+.playing-indicator span {
+  width: 3px;
+  background: var(--accent);
+  border-radius: 1px;
+  animation: playing-bounce 1s ease-in-out infinite;
+}
+
+.playing-indicator span:nth-child(1) {
+  height: 40%;
+  animation-delay: -0.4s;
+}
+.playing-indicator span:nth-child(2) {
+  height: 100%;
+  animation-delay: -0.2s;
+}
+.playing-indicator span:nth-child(3) {
+  height: 65%;
+}
+
+@keyframes playing-bounce {
+  0%,
+  100% {
+    transform: scaleY(0.4);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}

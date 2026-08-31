@@ -1,0 +1,114 @@
+.import-overlay-scrim {
+  position: fixed;
+  inset: 0;
+  background: var(--overlay-scrim);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 950;
+  padding: var(--space-5);
+}
+
+.import-overlay {
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: var(--space-5);
+  width: 100%;
+  max-width: 360px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.import-overlay__title {
+  font-size: 18px;
+}
+
+.import-overlay__bar {
+  height: 8px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-hover);
+  overflow: hidden;
+}
+
+.import-overlay__fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--accent-strong), var(--accent));
+  transition: width var(--duration-fast) linear;
+}
+
+.import-overlay__status {
+  font-size: 13.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.import-overlay__actions {
+  display: flex;
+  gap: var(--space-3);
+}
+
+.import-overlay__button {
+  flex: 1;
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  font-weight: 600;
+  text-align: center;
+  font-size: 14.5px;
+}
+
+.import-overlay__button--primary {
+  background: var(--accent);
+  color: white;
+}
+
+.import-overlay__button-text {
+  flex: 1;
+  padding: var(--space-2);
+  text-align: center;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.import-overlay__summary {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  font-size: 14px;
+}
+
+.import-overlay__summary li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.import-overlay__check {
+  color: var(--success);
+}
+
+.import-overlay__warn {
+  color: var(--warning);
+}
+
+.import-overlay__errors {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.import-overlay__errors summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.import-overlay__errors ul {
+  margin-top: var(--space-2);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  max-height: 120px;
+  overflow-y: auto;
+}

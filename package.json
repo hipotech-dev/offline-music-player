@@ -1,0 +1,32 @@
+{
+  "name": "offline-music-player",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "A world-class offline-first music player PWA. Your music. Your device. No internet required.",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview --host",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-router-dom": "^6.26.2",
+    "idb": "^8.0.0",
+    "zustand": "^4.5.5"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.5",
+    "@types/react-dom": "^18.3.0",
+    "@vitejs/plugin-react": "^4.3.1",
+    "typescript": "^5.5.4",
+    "vite": "^5.4.2",
+    "vite-plugin-pwa": "^0.20.5",
+    "vitest": "^2.0.5",
+    "jsdom": "^25.0.0",
+    "@types/node": "^22.5.4"
+  }
+}

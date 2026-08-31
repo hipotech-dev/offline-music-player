@@ -1,0 +1,73 @@
+.album-art {
+  position: relative;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: var(--surface-raised);
+  isolation: isolate;
+}
+
+.album-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.album-art__initial {
+  font-family: var(--font-display);
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.92);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+}
+
+.album-art--xs {
+  width: 36px;
+  height: 36px;
+}
+.album-art--xs .album-art__initial {
+  font-size: 14px;
+}
+
+.album-art--sm {
+  width: 48px;
+  height: 48px;
+}
+.album-art--sm .album-art__initial {
+  font-size: 18px;
+}
+
+.album-art--md {
+  width: 64px;
+  height: 64px;
+}
+.album-art--md .album-art__initial {
+  font-size: 24px;
+}
+
+.album-art--lg {
+  width: 120px;
+  height: 120px;
+}
+.album-art--lg .album-art__initial {
+  font-size: 40px;
+}
+
+.album-art--xl {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+}
+.album-art--xl .album-art__initial {
+  font-size: min(18vw, 96px);
+}
+
+.album-art--radius-sm {
+  border-radius: var(--radius-sm);
+}
+.album-art--radius-md {
+  border-radius: var(--radius-md);
+}
+.album-art--radius-lg {
+  border-radius: var(--radius-lg);
+}
