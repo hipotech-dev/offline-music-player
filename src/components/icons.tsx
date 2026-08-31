@@ -208,6 +208,18 @@ export const UploadIcon = (p: IconProps) => (
   </svg>
 );
 
+// A music note paired with a plus mark — used for the "Add Music" import
+// entry point. Distinct from UploadIcon (which reads as the iOS share
+// glyph) so the action clearly communicates "add a song" rather than
+// "share/export".
+export const AddMusicIcon = (p: IconProps) => (
+  <svg {...base(p)}>
+    <circle cx="7.4" cy="17.6" r="2.35" fill="currentColor" stroke="none" />
+    <path d="M9.7 17.6V6.4l4.6-1.2v3.9" />
+    <path d="M18.4 4.6v6.2M15.3 7.7h6.2" />
+  </svg>
+);
+
 export const AlertIcon = (p: IconProps) => (
   <svg {...base(p)}>
     <path d="M12 3 2 20h20L12 3Z" />

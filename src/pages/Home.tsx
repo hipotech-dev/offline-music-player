@@ -86,7 +86,6 @@ export function Home() {
     <div className="page">
       <div className="home-header-row">
         <h1 className="page-title font-display">{greetingForNow()}</h1>
-        <AddMusicButton variant="icon" />
         <button className="home-settings-button" onClick={() => navigate('/settings')} aria-label="Settings">
           <SettingsIcon size={22} />
         </button>

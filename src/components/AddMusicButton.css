@@ -20,12 +20,17 @@
 
 .add-music-button--icon {
   flex-shrink: 0;
-  width: 40px;
-  height: 40px;
+  width: 54px;
+  height: 54px;
   padding: 0;
   border-radius: 50%;
-  background: var(--surface-raised);
+  background: hsl(var(--accent-h) var(--accent-s) var(--accent-l) / 16%);
   color: var(--accent);
+  transition: background var(--duration-fast) var(--ease-standard);
+}
+
+.add-music-button--icon:active {
+  background: hsl(var(--accent-h) var(--accent-s) var(--accent-l) / 24%);
 }
 
 .add-music-button:active {

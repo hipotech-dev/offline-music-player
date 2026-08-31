@@ -5,8 +5,6 @@ export interface MediaSessionHandlers {
   onPause: () => void;
   onPreviousTrack: () => void;
   onNextTrack: () => void;
-  onSeekBackward: (offsetSeconds: number) => void;
-  onSeekForward: (offsetSeconds: number) => void;
   onSeekTo: (seconds: number) => void;
   onStop?: () => void;
 }
@@ -25,7 +23,16 @@ const isSupported = typeof navigator !== 'undefined' && 'mediaSession' in naviga
  * handler after the one that failed, including 'previoustrack' and
  * 'nexttrack'. That's why the skip/back buttons could go missing from the
  * lock screen entirely on some devices even though the code "registered"
- * them. */
+ * them.
+ *
+ * Deliberately NOT registering 'seekbackward'/'seekforward': iOS's lock
+ * screen only has room for one pair of secondary buttons next to
+ * play/pause, and when both a seek pair and a track pair are registered it
+ * shows the 10s seek buttons instead of Previous/Next. This app has no
+ * in-app seek-by-10s control (the scrubber uses seekTo directly), so there
+ * is nothing worth showing seek buttons for — leaving these two actions
+ * unset is what makes the OS fall back to showing real Previous/Next
+ * track buttons instead. */
 export function registerMediaSessionHandlers(handlers: MediaSessionHandlers): void {
   if (!isSupported) return;
   const ms = navigator.mediaSession;
@@ -43,8 +50,6 @@ export function registerMediaSessionHandlers(handlers: MediaSessionHandlers): vo
   safeSet('pause', handlers.onPause);
   safeSet('previoustrack', handlers.onPreviousTrack);
   safeSet('nexttrack', handlers.onNextTrack);
-  safeSet('seekbackward', (details) => handlers.onSeekBackward(details.seekOffset ?? 10));
-  safeSet('seekforward', (details) => handlers.onSeekForward(details.seekOffset ?? 10));
   safeSet('seekto', (details) => {
     if (details.seekTime != null) handlers.onSeekTo(details.seekTime);
   });

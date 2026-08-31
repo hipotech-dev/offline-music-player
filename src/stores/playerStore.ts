@@ -98,8 +98,6 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
     onPause: () => playerEngine.pause(),
     onPreviousTrack: () => void get().previous(),
     onNextTrack: () => void get().next(),
-    onSeekBackward: (offset) => playerEngine.seekBy(-offset),
-    onSeekForward: (offset) => playerEngine.seekBy(offset),
     onSeekTo: (seconds) => playerEngine.seekTo(seconds),
     onStop: () => get().stop(),
   });
