@@ -25,14 +25,17 @@ const isSupported = typeof navigator !== 'undefined' && 'mediaSession' in naviga
  * lock screen entirely on some devices even though the code "registered"
  * them.
  *
- * Deliberately NOT registering 'seekbackward'/'seekforward': iOS's lock
- * screen only has room for one pair of secondary buttons next to
- * play/pause, and when both a seek pair and a track pair are registered it
- * shows the 10s seek buttons instead of Previous/Next. This app has no
- * in-app seek-by-10s control (the scrubber uses seekTo directly), so there
- * is nothing worth showing seek buttons for — leaving these two actions
- * unset is what makes the OS fall back to showing real Previous/Next
- * track buttons instead. */
+ * iOS's Now Playing widget renders a fixed "10s skip" pair of buttons for
+ * web audio and there is no known way from web content to force it to draw
+ * real Previous/Next glyphs instead — that rendering choice happens inside
+ * WebKit/MediaRemote, not from anything a page registers. What a page *can*
+ * control is what those buttons actually do when tapped: 'seekbackward'
+ * and 'seekforward' are deliberately wired to the same track-navigation
+ * handlers as 'previoustrack'/'nexttrack' (rather than to a real 10-second
+ * seek) so that whichever action iOS decides to dispatch for a given
+ * button, the result is always "go to the previous/next song" — matching
+ * what a music app's lock-screen controls should do, even though the icon
+ * itself stays the platform's generic skip glyph. */
 export function registerMediaSessionHandlers(handlers: MediaSessionHandlers): void {
   if (!isSupported) return;
   const ms = navigator.mediaSession;
@@ -50,6 +53,9 @@ export function registerMediaSessionHandlers(handlers: MediaSessionHandlers): vo
   safeSet('pause', handlers.onPause);
   safeSet('previoustrack', handlers.onPreviousTrack);
   safeSet('nexttrack', handlers.onNextTrack);
+  // See note above: bound to track navigation, not a timed seek.
+  safeSet('seekbackward', () => handlers.onPreviousTrack());
+  safeSet('seekforward', () => handlers.onNextTrack());
   safeSet('seekto', (details) => {
     if (details.seekTime != null) handlers.onSeekTo(details.seekTime);
   });
