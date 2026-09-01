@@ -275,21 +275,8 @@ export class PlayerEngine {
     document.addEventListener('visibilitychange', recoverIfNeeded);
     // Covers the bfcache-restore case (Safari can serve the page back from
     // its back-forward cache without a fresh visibilitychange firing).
-<<<<<<< HEAD
     window.addEventListener('pageshow', recoverIfNeeded);
     window.addEventListener('focus', recoverIfNeeded);
-=======
-    window.addEventListener('pageshow', resumeIfNeeded);
-    window.addEventListener('focus', resumeIfNeeded);
-
-    // The important one: fires the instant the browser actually suspends
-    // the context, rather than waiting for the next visibilitychange (which
-    // only fires on the way out, not while backgrounded) or the next poll
-    // tick. Reacting here is what gives playback a real chance of resuming
-    // before the gap is audible, instead of only "self-healing" once the
-    // user comes back to the app.
-    this.ctx?.addEventListener('statechange', resumeIfNeeded);
->>>>>>> 218a69b92e0f73bdd677164c8493b10d602ab2d6
 
     // Belt-and-suspenders: some WebKit versions suspend the context a beat
     // after the visibilitychange event fires, so a single reactive check
@@ -321,7 +308,6 @@ export class PlayerEngine {
     return deck;
   }
 
-<<<<<<< HEAD
   /** Explicit, not left to the browser default: playback speed is a
    * "speed" control (0.5x-2x), not a DJ-style pitch-bend, so changing it
    * should never make the track sound like it's playing at the wrong
@@ -339,8 +325,6 @@ export class PlayerEngine {
     (audio as HTMLAudioElement & { webkitPreservesPitch?: boolean }).webkitPreservesPitch = true;
   }
 
-=======
->>>>>>> 218a69b92e0f73bdd677164c8493b10d602ab2d6
   /** Wires a deck's <audio> element into the Web Audio graph (EQ filters +
    * master gain), if it isn't already. Once a media element has been
    * captured by `createMediaElementSource` it can never go back to playing
