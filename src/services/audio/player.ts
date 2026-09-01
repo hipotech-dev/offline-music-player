@@ -94,6 +94,24 @@ export class PlayerEngine {
    * `recoverAudioGraph` runs. */
   private resumeHandlersInstalled = false;
 
+  /** Caps how often `recoverAudioGraph` is allowed to tear down and
+   * rebuild the graph automatically (from the watchdog, visibilitychange,
+   * focus, or a stale-context statechange — none of which are a genuine
+   * user gesture some browsers require before honoring resume()). Without
+   * this, a context that can never actually reach 'running' outside a
+   * real tap gets rebuilt every ~2s for as long as playback is nominally
+   * on, and each rebuild audibly re-splices the still-playing <audio>
+   * element into a new graph. Resets to 0 whenever a context genuinely
+   * reaches 'running' (see `ensureAudioGraph`), so a later, real
+   * suspension (screen actually locked, etc.) still gets its own fresh
+   * attempts. Once exhausted, the reliable fallback is a real user tap
+   * (e.g. the lock-screen Play button), which already resumes correctly
+   * via `play()`. */
+  private recoveryAttempts = 0;
+  private lastRecoveryAttempt = 0;
+  private static readonly RECOVERY_COOLDOWN_MS = 4000;
+  private static readonly MAX_AUTO_RECOVERY_ATTEMPTS = 3;
+
   private state: PlayerSnapshot = {
     currentTrackId: null,
     isPlaying: false,
@@ -170,6 +188,22 @@ export class PlayerEngine {
 
     const ctx = new AudioContextCtor();
     this.ctx = ctx;
+    // Some browsers (notably installed PWAs and some Android WebViews)
+    // can leave a freshly-created context in the 'suspended' state even
+    // when construction happens synchronously inside a real user gesture
+    // (e.g. tapping the crossfade/equalizer toggle). Without this, the
+    // background watchdog below sees "suspended + isPlaying" as true from
+    // the very start and repeatedly tears the graph down and rebuilds it
+    // (see recoverAudioGraph) — reconnecting the still-playing <audio>
+    // element to a new graph every couple of seconds, which is what
+    // produces a recurring warble/glitch instead of a one-time recovery.
+    // On success this also resets the recovery-attempt counter below.
+    void ctx
+      .resume()
+      .then(() => {
+        if (ctx === this.ctx) this.recoveryAttempts = 0;
+      })
+      .catch(() => {});
 
     const masterGain = ctx.createGain();
     masterGain.gain.value = this.state.muted ? 0 : this.state.volume;
@@ -225,6 +259,13 @@ export class PlayerEngine {
    * plain playback never has a context to lose in the first place. */
   private recoverAudioGraph(): void {
     if (!this.ctx || !this.decks) return;
+
+    const now = Date.now();
+    if (now - this.lastRecoveryAttempt < PlayerEngine.RECOVERY_COOLDOWN_MS) return;
+    if (this.recoveryAttempts >= PlayerEngine.MAX_AUTO_RECOVERY_ATTEMPTS) return;
+    this.lastRecoveryAttempt = now;
+    this.recoveryAttempts += 1;
+
     const wasPlaying = this.state.isPlaying;
     this.cancelCrossfade();
 
@@ -473,7 +514,21 @@ export class PlayerEngine {
 
   play(): Promise<void> {
     this.ensureDecks();
-    if (this.ctx) void this.ctx.resume();
+    // A direct play() call (tap the Play button, hit lock-screen Play,
+    // etc.) is a genuine user gesture, so it's the most reliable place to
+    // actually resume a stuck context — reset the auto-recovery budget
+    // here too, not just on a successful resume from ensureAudioGraph,
+    // so a manual tap isn't left capped by an earlier exhausted silent
+    // retry attempt.
+    if (this.ctx) {
+      const ctx = this.ctx;
+      void ctx
+        .resume()
+        .then(() => {
+          if (ctx === this.ctx) this.recoveryAttempts = 0;
+        })
+        .catch(() => {});
+    }
     return this.activeDeck.audio.play().catch(() => undefined);
   }
 
