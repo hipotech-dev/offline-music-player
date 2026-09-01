@@ -28,34 +28,46 @@ const isSupported = typeof navigator !== 'undefined' && 'mediaSession' in naviga
  * iOS's Now Playing widget renders a fixed "10s skip" pair of buttons for
  * web audio and there is no known way from web content to force it to draw
  * real Previous/Next glyphs instead — that rendering choice happens inside
- * WebKit/MediaRemote, not from anything a page registers. What a page *can*
- * control is what those buttons actually do when tapped: 'seekbackward'
- * and 'seekforward' are deliberately wired to the same track-navigation
- * handlers as 'previoustrack'/'nexttrack' (rather than to a real 10-second
- * seek) so that whichever action iOS decides to dispatch for a given
- * button, the result is always "go to the previous/next song" — matching
- * what a music app's lock-screen controls should do, even though the icon
- * itself stays the platform's generic skip glyph. */
+ * WebKit/MediaRemote, not from anything a page registers. Registering
+ * 'previoustrack'/'nexttrack' is what actually gets real skip-track
+ * glyphs and working taps; 'seekbackward'/'seekforward' are only
+ * registered as a fallback when those aren't supported at all, never
+ * alongside them — having both paradigms claim the same physical button
+ * simultaneously is what previously left the buttons rendered (with the
+ * real glyph) but stuck in a dead, greyed-out, non-dispatching state. */
 export function registerMediaSessionHandlers(handlers: MediaSessionHandlers): void {
   if (!isSupported) return;
   const ms = navigator.mediaSession;
 
-  const safeSet = (action: MediaSessionAction, handler: MediaSessionActionHandler | null) => {
+  /** Returns true if the handler was actually accepted, false if this
+   * action name threw (unsupported on this browser/version). */
+  const safeSet = (action: MediaSessionAction, handler: MediaSessionActionHandler | null): boolean => {
     try {
       ms.setActionHandler(action, handler);
+      return true;
     } catch {
       // Some browsers throw for unsupported action names — safe to ignore,
       // and must not prevent the remaining handlers from registering.
+      return false;
     }
   };
 
   safeSet('play', handlers.onPlay);
   safeSet('pause', handlers.onPause);
-  safeSet('previoustrack', handlers.onPreviousTrack);
-  safeSet('nexttrack', handlers.onNextTrack);
-  // See note above: bound to track navigation, not a timed seek.
-  safeSet('seekbackward', () => handlers.onPreviousTrack());
-  safeSet('seekforward', () => handlers.onNextTrack());
+  const previousTrackSupported = safeSet('previoustrack', handlers.onPreviousTrack);
+  const nextTrackSupported = safeSet('nexttrack', handlers.onNextTrack);
+  // Only fall back to seekbackward/seekforward when the real track-skip
+  // actions genuinely aren't supported by this browser. Registering BOTH
+  // pairs for the same physical buttons at once — even pointed at the
+  // same handler — is what was actually causing the lock-screen skip
+  // buttons to render (with the real skip-track glyph) but never
+  // dispatch on tap: iOS ends up with two competing command paradigms
+  // claiming the same slot and settles into a dead, greyed-out state
+  // rather than picking one. Registering only one paradigm per button
+  // (previoustrack/nexttrack when available, seekbackward/seekforward
+  // only as a genuine fallback) is what lets it actually respond.
+  if (!previousTrackSupported) safeSet('seekbackward', () => handlers.onPreviousTrack());
+  if (!nextTrackSupported) safeSet('seekforward', () => handlers.onNextTrack());
   safeSet('seekto', (details) => {
     if (details.seekTime != null) handlers.onSeekTo(details.seekTime);
   });
