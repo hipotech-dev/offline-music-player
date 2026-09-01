@@ -1,4 +1,5 @@
 import { usePlayerStore } from '@/stores/playerStore';
+import { useModalOpenClass } from '@/hooks/useModalOpenClass';
 import { EQ_BANDS, EQ_GAIN_RANGE_DB, EQ_PRESETS, CUSTOM_PRESET_ID } from '@/services/audio/equalizer';
 import { CloseIcon } from './icons';
 import { classNames } from '@/utils/format';
@@ -15,6 +16,7 @@ export function EqualizerSheet({ open, onClose }: EqualizerSheetProps) {
   const setEqualizerBand = usePlayerStore((s) => s.setEqualizerBand);
   const applyEqualizerPreset = usePlayerStore((s) => s.applyEqualizerPreset);
   const resetEqualizer = usePlayerStore((s) => s.resetEqualizer);
+  useModalOpenClass(open);
 
   if (!open) return null;
 

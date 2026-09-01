@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { useModalOpenClass } from '@/hooks/useModalOpenClass';
 import './ActionSheet.css';
 
 export interface ActionSheetItem {
@@ -18,6 +19,7 @@ interface ActionSheetProps {
 }
 
 export function ActionSheet({ open, title, subtitle, items, onClose }: ActionSheetProps) {
+  useModalOpenClass(open);
   if (!open) return null;
   return (
     <div className="dialog-scrim action-sheet-scrim" onClick={onClose} role="presentation">

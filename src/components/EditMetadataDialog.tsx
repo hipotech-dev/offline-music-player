@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { useModalOpenClass } from '@/hooks/useModalOpenClass';
 import { useLibraryStore } from '@/stores/libraryStore';
 import { useToast } from './Toast';
 import { AlbumArt } from './AlbumArt';
@@ -28,6 +29,7 @@ export function EditMetadataDialog({ track, onClose }: EditMetadataDialogProps) 
   const [artworkPreviewUrl, setArtworkPreviewUrl] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  useModalOpenClass(track != null);
 
   if (!track) return null;
 

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useModalOpenClass } from '@/hooks/useModalOpenClass';
 import { useLibraryStore } from '@/stores/libraryStore';
 import { useToast } from './Toast';
 import { PlusIcon, PlaylistIcon, CheckIcon } from './icons';
@@ -19,6 +20,7 @@ export function AddToPlaylistSheet({ open, trackIds, onClose }: AddToPlaylistShe
   const [creating, setCreating] = useState(false);
   const [newName, setNewName] = useState('');
   const [added, setAdded] = useState<string | null>(null);
+  useModalOpenClass(open);
 
   if (!open) return null;
 

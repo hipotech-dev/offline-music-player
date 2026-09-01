@@ -54,6 +54,17 @@
   }
 }
 
+/* While any dialog/sheet is open (see useModalOpenClass), the dock is
+ * removed from view entirely rather than merely out-z-indexed. This is
+ * the reliable fix for the mini player painting over dialog buttons
+ * (Save in Edit Song Info, in particular) on browsers where the dock's
+ * position: fixed + backdrop-filter combination doesn't respect z-index
+ * ordering against other fixed layers. It reappears the instant the
+ * dialog closes and the class comes off <body>. */
+body.modal-open .app-shell__dock {
+  display: none;
+}
+
 .app-shell__content {
   flex: 1;
   min-height: 0;

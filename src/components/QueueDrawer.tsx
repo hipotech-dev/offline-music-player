@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useModalOpenClass } from '@/hooks/useModalOpenClass';
 import { usePlayerStore } from '@/stores/playerStore';
 import { useLibraryStore } from '@/stores/libraryStore';
 import { AlbumArt } from './AlbumArt';
@@ -21,6 +22,7 @@ export function QueueDrawer({ open, onClose }: QueueDrawerProps) {
   const playQueue = usePlayerStore((s) => s.playQueue);
   const tracks = useLibraryStore((s) => s.tracks);
   const [dragFrom, setDragFrom] = useState<number | null>(null);
+  useModalOpenClass(open);
 
   if (!open) return null;
 

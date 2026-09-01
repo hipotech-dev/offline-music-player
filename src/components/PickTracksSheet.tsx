@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useModalOpenClass } from '@/hooks/useModalOpenClass';
 import { useLibraryStore } from '@/stores/libraryStore';
 import { useToast } from './Toast';
 import { TrackRow } from './TrackRow';
@@ -34,6 +35,7 @@ export function PickTracksSheet({ open, playlistId, existingTrackIds, onClose }:
       (t) => t.title.toLowerCase().includes(q) || (t.artist ?? '').toLowerCase().includes(q)
     );
   }, [tracks, query]);
+  useModalOpenClass(open);
 
   if (!open) return null;
 

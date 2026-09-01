@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { useModalOpenClass } from '@/hooks/useModalOpenClass';
 import './ConfirmDialog.css';
 
 interface ConfirmDialogProps {
@@ -22,6 +23,7 @@ export function ConfirmDialog({
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
+  useModalOpenClass(open);
   if (!open) return null;
   return (
     <div className="dialog-scrim" onClick={onCancel} role="presentation">
