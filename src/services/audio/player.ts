@@ -542,7 +542,7 @@ export class PlayerEngine {
     }
   }
 
-  play(): Promise<void> {
+  async play(): Promise<void> {
     this.ensureDecks();
     // A direct play() call (tap the Play button, hit lock-screen Play,
     // etc.) is a genuine user gesture, so it's the most reliable place to
@@ -550,14 +550,32 @@ export class PlayerEngine {
     // here too, not just on a successful resume from ensureAudioGraph,
     // so a manual tap isn't left capped by an earlier exhausted silent
     // retry attempt.
+    //
+    // Critically, this MUST be awaited before calling audio.play() below
+    // (same pattern as loadTrack() and startCrossfade()) — not fired off
+    // in the background. Once a deck is routed through the Web Audio
+    // graph (equalizer on, or after a crossfade has happened), the
+    // <audio> element itself will happily start advancing currentTime
+    // the instant .play() is called, completely independent of whether
+    // the AudioContext feeding it is actually running. If resume()
+    // hadn't finished yet — which was common on the lock-screen Play
+    // button, since ctx.resume() there was previously not awaited at
+    // all — the element would visibly "play" (progress bar/countdown
+    // ticking) while the graph stayed suspended, producing no sound
+    // until the *next* interaction happened to catch the context caught
+    // up. Awaiting here means play() never resolves into that silent
+    // state: either the graph is confirmed running before audio starts,
+    // or (if resume is blocked/rejected) we still fall through and
+    // attempt plain playback rather than doing nothing.
     if (this.ctx) {
       const ctx = this.ctx;
-      void ctx
-        .resume()
-        .then(() => {
-          if (ctx === this.ctx) this.recoveryAttempts = 0;
-        })
-        .catch(() => {});
+      try {
+        await ctx.resume();
+        if (ctx === this.ctx) this.recoveryAttempts = 0;
+      } catch {
+        // Resume can be rejected/blocked by the platform — still attempt
+        // audio.play() below rather than leaving playback stuck.
+      }
     }
     return this.activeDeck.audio.play().catch(() => undefined);
   }
