@@ -169,7 +169,38 @@ export class PlayerEngine {
   private ensureDecks(): void {
     if (this.decks) return;
     if (typeof document === 'undefined') return;
+    this.configureAudioSession();
     this.decks = [this.buildDeckElement(), this.buildDeckElement()];
+  }
+
+  /** Declares this page as a background-audio-playback app via WebKit's
+   * AudioSession API (`navigator.audioSession`, Safari/iOS 16.4+; no-op
+   * everywhere else — feature-detected). Without this, Safari's default
+   * session type does not reliably keep an AudioContext's audio-rendering
+   * thread alive once the app is backgrounded — plain <audio> elements
+   * still get native OS media-playback treatment either way (which is why
+   * ordinary playback and crossfade-only mode, which never permanently
+   * routes a deck through Web Audio, already survive backgrounding), but
+   * anything routed through Web Audio (the equalizer, always; crossfade,
+   * only mid-transition) is held to WebKit's stricter Web-Audio
+   * background policy unless the page opts in here. This has to be set
+   * before/soon after the first deck exists, not gated behind the
+   * equalizer being switched on, since flipping the session type after
+   * the context is already suspended in the background can't retroactively
+   * fix that session. Idempotent and safe to call repeatedly. */
+  private static audioSessionConfigured = false;
+  private configureAudioSession(): void {
+    if (PlayerEngine.audioSessionConfigured) return;
+    if (typeof navigator === 'undefined') return;
+    const audioSession = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
+    if (!audioSession) return; // Unsupported (non-WebKit, or older Safari) — nothing to do.
+    try {
+      audioSession.type = 'playback';
+      PlayerEngine.audioSessionConfigured = true;
+    } catch {
+      // Some WebKit versions can throw for values/timing they don't like —
+      // safe to ignore; playback still works, just without this hint.
+    }
   }
 
   /** Builds the AudioContext + EQ/gain graph and routes both decks through
