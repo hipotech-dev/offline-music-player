@@ -85,3 +85,23 @@
 .edit-metadata__input::-webkit-inner-spin-button {
   margin: 0;
 }
+
+/* Save/Cancel used to just be the last item in .dialog's own flow, so on
+ * a track with a lot of fields (or with the on-screen keyboard eating
+ * vertical space) it could scroll out of view entirely — with the mini
+ * player docked underneath, there was no way to reach it short of
+ * closing the mini player first. Pinning it as a sticky footer inside
+ * the dialog's own scroll container keeps it reachable at all times:
+ * the fields scroll underneath it, it never scrolls away. The negative
+ * margins cancel .dialog's own padding so the bar spans the full card
+ * width and sits flush with the bottom edge, with a solid background and
+ * top border so scrolled content doesn't show through underneath it. */
+.edit-metadata__actions {
+  position: sticky;
+  bottom: calc(-1 * var(--space-5));
+  margin: var(--space-2) calc(-1 * var(--space-5)) calc(-1 * var(--space-5));
+  padding: var(--space-3) var(--space-5) calc(var(--space-3) + var(--space-5));
+  background: var(--surface-raised);
+  border-top: 1px solid var(--border);
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+}

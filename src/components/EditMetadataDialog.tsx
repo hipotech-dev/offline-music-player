@@ -111,7 +111,7 @@ export function EditMetadataDialog({ track, onClose }: EditMetadataDialogProps) 
             <Field label="Track #" value={form.trackNumber} onChange={handleField('trackNumber')} type="number" placeholder="e.g. 1" />
           </div>
         </div>
-        <div className="dialog__actions">
+        <div className="dialog__actions edit-metadata__actions">
           <button className="dialog__button" onClick={onClose} disabled={saving}>
             Cancel
           </button>

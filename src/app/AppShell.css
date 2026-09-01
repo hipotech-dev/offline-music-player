@@ -36,6 +36,15 @@
   gap: 8px;
   flex-shrink: 0;
   padding: 8px var(--space-4) calc(8px + var(--safe-bottom));
+  /* Explicit (low) stacking context. The mini player + nav pills both use
+     backdrop-filter, which on iOS Safari gets promoted to its own
+     compositing layer — combined with .app-shell's own position: fixed,
+     that layer can occasionally paint above OTHER fixed overlays (like an
+     open dialog) even though it has no z-index of its own. Giving the
+     dock an explicit, low z-index removes the ambiguity so it reliably
+     stays under any dialog/sheet, which all use z-index: 900+. */
+  position: relative;
+  z-index: 1;
 }
 
 @media (min-width: 900px) {
