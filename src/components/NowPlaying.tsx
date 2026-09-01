@@ -4,10 +4,12 @@ import { useLibraryStore } from '@/stores/libraryStore';
 import { AlbumArt } from './AlbumArt';
 import { QueueDrawer } from './QueueDrawer';
 import { SleepTimerSheet } from './SleepTimerSheet';
+import { EqualizerSheet } from './EqualizerSheet';
 import { ActionSheet } from './ActionSheet';
 import { AddToPlaylistSheet } from './AddToPlaylistSheet';
 import {
   ChevronDownIcon,
+  EqualizerIcon,
   HeartIcon,
   NextIcon,
   PauseIcon,
@@ -57,6 +59,7 @@ export function NowPlaying({ open, onClose }: NowPlayingProps) {
   const [queueOpen, setQueueOpen] = useState(false);
   const [sleepOpen, setSleepOpen] = useState(false);
   const [speedOpen, setSpeedOpen] = useState(false);
+  const [eqOpen, setEqOpen] = useState(false);
   const [addToPlaylistOpen, setAddToPlaylistOpen] = useState(false);
   const [scrubValue, setScrubValue] = useState<number | null>(null);
   const [ambientColor, setAmbientColor] = useState<string | null>(null);
@@ -214,6 +217,10 @@ export function NowPlaying({ open, onClose }: NowPlayingProps) {
             <TimerIcon size={18} />
             <span>Sleep</span>
           </button>
+          <button className="now-playing__extra-button" onClick={() => setEqOpen(true)}>
+            <EqualizerIcon size={18} />
+            <span>EQ</span>
+          </button>
           <button className="now-playing__extra-button" onClick={() => setQueueOpen(true)}>
             <QueueIcon size={18} />
             <span>Queue</span>
@@ -223,6 +230,7 @@ export function NowPlaying({ open, onClose }: NowPlayingProps) {
 
       <QueueDrawer open={queueOpen} onClose={() => setQueueOpen(false)} />
       <SleepTimerSheet open={sleepOpen} onClose={() => setSleepOpen(false)} />
+      <EqualizerSheet open={eqOpen} onClose={() => setEqOpen(false)} />
       <AddToPlaylistSheet
         open={addToPlaylistOpen}
         trackIds={[currentTrack.id]}

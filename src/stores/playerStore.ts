@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { playerEngine, type PlayerSnapshot } from '@/services/audio/player';
+import { findPreset, FLAT_BANDS, clampGainDb } from '@/services/audio/equalizer';
 import { getTrack, recordPlay, updateTrack } from '@/services/storage/library';
 import { getPlaybackState, savePlaybackState, savePlaybackStateDebounced } from '@/services/storage/playbackState';
 import { getSettings, updateSettings } from '@/services/storage/settings';
@@ -38,10 +39,20 @@ interface PlayerStore extends PlayerSnapshot {
   setPlaybackRate: (r: number) => void;
   setSleepTimer: (mode: 'off' | 'duration' | 'endOfTrack', minutes?: number) => void;
   dismissError: () => void;
+  setEqualizerEnabled: (enabled: boolean) => void;
+  setEqualizerBand: (index: number, gainDb: number) => void;
+  applyEqualizerPreset: (presetId: string) => void;
+  resetEqualizer: () => void;
+  setCrossfadeEnabled: (enabled: boolean) => void;
+  setCrossfadeDuration: (seconds: number) => void;
   /** Internal — advances/repeats playback when the audio element fires
    * 'ended'. Exposed on the store (rather than kept module-private) only
    * because it needs `get()`/`set()` from within the same store creator. */
   handleEnded: (trackId: string) => Promise<void>;
+  /** Internal — the engine calls this once a crossfade has already started
+   * playing the next track on the other deck, so the store can catch up
+   * its queue bookkeeping without re-triggering a load. */
+  advanceAfterCrossfade: (trackId: string, queueIndex: number, fromTrackId: string | null) => Promise<void>;
 }
 
 let sleepTimerHandle: ReturnType<typeof setTimeout> | null = null;
@@ -77,6 +88,37 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
       updatedAt: Date.now(),
     });
     updateMediaSessionPosition(get().duration, position, get().playbackRate);
+  };
+  // Crossfade support: the engine owns the audio graph but not queue
+  // ordering, so it asks the store what "next" means (same shuffle/repeat
+  // rules as the Next button) and, once it's committed to that track,
+  // tells the store to catch up its bookkeeping.
+  playerEngine.getNextTrackForCrossfade = () => {
+    const { queue, queueIndex, shuffle, shuffleOrder, repeatMode } = get();
+    if (queue.length === 0) return null;
+    let nextIndex: number;
+    if (shuffle) {
+      const orderPos = currentQueueOrderIndex(queue, queueIndex, shuffle, shuffleOrder);
+      const nextOrderPos = orderPos + 1;
+      if (nextOrderPos >= shuffleOrder.length) {
+        if (repeatMode !== 'all') return null;
+        nextIndex = shuffleOrder[0];
+      } else {
+        nextIndex = shuffleOrder[nextOrderPos];
+      }
+    } else {
+      nextIndex = queueIndex + 1;
+      if (nextIndex >= queue.length) {
+        if (repeatMode !== 'all') return null;
+        nextIndex = 0;
+      }
+    }
+    const trackId = queue[nextIndex];
+    if (!trackId) return null;
+    return { trackId, queueIndex: nextIndex };
+  };
+  playerEngine.onCrossfadeAdvance = (trackId, queueIndex, fromTrackId) => {
+    void get().advanceAfterCrossfade(trackId, queueIndex, fromTrackId);
   };
 
   async function loadCurrentTrackMetadata(trackId: string | null) {
@@ -120,6 +162,8 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
     currentTrack: null,
     currentArtworkUrl: null,
     sleepTimer: { mode: 'off', remainingMs: null },
+    equalizer: { enabled: false, preset: 'flat', bands: FLAT_BANDS },
+    crossfade: { enabled: false, durationSeconds: 5 },
     initialized: false,
 
     init: async () => {
@@ -134,6 +178,10 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
         volume: settings.volume,
         playbackRate: settings.playbackSpeed,
       });
+      playerEngine.setEqualizerBands(settings.equalizer.bands, settings.equalizer.preset);
+      playerEngine.setEqualizerEnabled(settings.equalizer.enabled);
+      playerEngine.setCrossfadeEnabled(settings.crossfade.enabled);
+      playerEngine.setCrossfadeDuration(settings.crossfade.durationSeconds);
       if (saved.currentTrackId && settings.resumePlayback) {
         await playerEngine.loadTrack(saved.currentTrackId, saved.position, false);
         await loadCurrentTrackMetadata(saved.currentTrackId);
@@ -339,6 +387,63 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
     },
 
     dismissError: () => playerEngine.clearError(),
+
+    setEqualizerEnabled: (enabled) => {
+      playerEngine.setEqualizerEnabled(enabled);
+      void updateSettings({ equalizer: get().equalizer });
+    },
+
+    setEqualizerBand: (index, gainDb) => {
+      playerEngine.setEqualizerBand(index, clampGainDb(gainDb), 'custom');
+      void updateSettings({ equalizer: get().equalizer });
+    },
+
+    applyEqualizerPreset: (presetId) => {
+      const preset = findPreset(presetId);
+      if (!preset) return;
+      playerEngine.setEqualizerBands(preset.bands, preset.id);
+      void updateSettings({ equalizer: get().equalizer });
+    },
+
+    resetEqualizer: () => {
+      playerEngine.setEqualizerBands(FLAT_BANDS, 'flat');
+      void updateSettings({ equalizer: get().equalizer });
+    },
+
+    setCrossfadeEnabled: (enabled) => {
+      playerEngine.setCrossfadeEnabled(enabled);
+      void updateSettings({ crossfade: get().crossfade });
+    },
+
+    setCrossfadeDuration: (seconds) => {
+      playerEngine.setCrossfadeDuration(seconds);
+      void updateSettings({ crossfade: get().crossfade });
+    },
+
+    // Internal — the engine has already started playing the next track (on
+    // the other deck) by the time this fires; just catch up the queue
+    // bookkeeping and track metadata, mirroring what next() does but
+    // without loading audio again.
+    advanceAfterCrossfade: async (trackId, queueIndex, fromTrackId) => {
+      const { queue, shuffle } = get();
+      playerEngine.setQueue(queue, queueIndex, shuffle);
+      await loadCurrentTrackMetadata(trackId);
+      if (fromTrackId) {
+        await updateTrack(fromTrackId, { lastPosition: 0 });
+      }
+      void savePlaybackState({
+        currentTrackId: trackId,
+        position: 0,
+        queue: get().queue,
+        queueIndex: get().queueIndex,
+        shuffleOrder: get().shuffleOrder,
+        shuffle: get().shuffle,
+        repeatMode: get().repeatMode,
+        volume: get().volume,
+        playbackRate: get().playbackRate,
+        updatedAt: Date.now(),
+      });
+    },
 
     // Internal — not part of the public interface type, but attached so
     // the engine callback above can reach it via get().
