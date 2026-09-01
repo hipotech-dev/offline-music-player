@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import * as lib from '@/services/storage/library';
 import type { Track, Album, Artist, Playlist, SortPreference } from '@/types/models';
 import { getSettings, updateSettings } from '@/services/storage/settings';
-import { saveArtwork } from '@/services/storage/artworkStore';
+import { saveArtwork, deleteArtwork } from '@/services/storage/artworkStore';
 
 interface LibraryStore {
   tracks: Track[];
@@ -23,6 +23,7 @@ interface LibraryStore {
 
   createPlaylist: (name: string) => Promise<Playlist>;
   renamePlaylist: (id: string, name: string) => Promise<void>;
+  setPlaylistArtwork: (id: string, imageBlob: Blob | null) => Promise<void>;
   deletePlaylist: (id: string) => Promise<void>;
   addTracksToPlaylist: (id: string, trackIds: string[]) => Promise<void>;
   removeTrackFromPlaylist: (id: string, trackId: string) => Promise<void>;
@@ -57,12 +58,21 @@ export const useLibraryStore = create<LibraryStore>((set, get) => ({
     await updateSettings({ sortPreference: pref });
   },
 
+  // Optimistic: flip the in-memory copy immediately, before the IndexedDB
+  // write resolves, so every heart icon reading from this store responds
+  // the instant you tap it rather than waiting on a round trip. If the
+  // write fails, roll the flip back so the UI doesn't lie about what's
+  // actually saved.
   toggleFavorite: async (trackId) => {
     const track = get().tracks.find((t) => t.id === trackId);
     if (!track) return;
     const favorite = !track.favorite;
-    await lib.setFavorite(trackId, favorite);
     set({ tracks: get().tracks.map((t) => (t.id === trackId ? { ...t, favorite } : t)) });
+    try {
+      await lib.setFavorite(trackId, favorite);
+    } catch {
+      set({ tracks: get().tracks.map((t) => (t.id === trackId ? { ...t, favorite: !favorite } : t)) });
+    }
   },
 
   deleteTrack: async (trackId) => {
@@ -126,6 +136,26 @@ export const useLibraryStore = create<LibraryStore>((set, get) => ({
 
   renamePlaylist: async (id, name) => {
     await lib.renamePlaylist(id, name);
+    await get().refreshPlaylists();
+  },
+
+  // Mirrors updateTrackMetadata's artwork handling: save the new image
+  // blob under a fresh id, point the playlist at it, and clean up the
+  // previous one (playlist covers, unlike track album art, are never
+  // shared between records, so it's always safe to delete outright
+  // rather than checking whether anything else still references it).
+  setPlaylistArtwork: async (id, imageBlob) => {
+    const playlist = get().playlists.find((p) => p.id === id);
+    const previousArtworkId = playlist?.artworkId ?? null;
+    let artworkId: string | null = null;
+    if (imageBlob) {
+      artworkId = `art-playlist-${id}-${Date.now()}`;
+      await saveArtwork(artworkId, imageBlob);
+    }
+    await lib.updatePlaylistArtwork(id, artworkId);
+    if (previousArtworkId && previousArtworkId !== artworkId) {
+      await deleteArtwork(previousArtworkId);
+    }
     await get().refreshPlaylists();
   },
 

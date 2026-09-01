@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { usePlayerStore } from '@/stores/playerStore';
-import { useLibraryStore } from '@/stores/libraryStore';
 import { AlbumArt } from './AlbumArt';
 import { QueueDrawer } from './QueueDrawer';
 import { SleepTimerSheet } from './SleepTimerSheet';
+import { EqualizerSheet } from './EqualizerSheet';
 import { ActionSheet } from './ActionSheet';
 import { AddToPlaylistSheet } from './AddToPlaylistSheet';
 import {
   ChevronDownIcon,
+  EqualizerIcon,
   HeartIcon,
   NextIcon,
   PauseIcon,
@@ -48,15 +49,16 @@ export function NowPlaying({ open, onClose }: NowPlayingProps) {
   const next = usePlayerStore((s) => s.next);
   const previous = usePlayerStore((s) => s.previous);
   const seekTo = usePlayerStore((s) => s.seekTo);
+  const toggleFavorite = usePlayerStore((s) => s.toggleFavorite);
   const toggleShuffle = usePlayerStore((s) => s.toggleShuffle);
   const cycleRepeatMode = usePlayerStore((s) => s.cycleRepeatMode);
   const setPlaybackRate = usePlayerStore((s) => s.setPlaybackRate);
   const dismissError = usePlayerStore((s) => s.dismissError);
-  const toggleFavorite = useLibraryStore((s) => s.toggleFavorite);
 
   const [queueOpen, setQueueOpen] = useState(false);
   const [sleepOpen, setSleepOpen] = useState(false);
   const [speedOpen, setSpeedOpen] = useState(false);
+  const [eqOpen, setEqOpen] = useState(false);
   const [addToPlaylistOpen, setAddToPlaylistOpen] = useState(false);
   const [scrubValue, setScrubValue] = useState<number | null>(null);
   const [ambientColor, setAmbientColor] = useState<string | null>(null);
@@ -97,8 +99,22 @@ export function NowPlaying({ open, onClose }: NowPlayingProps) {
   return (
     <div className="now-playing" style={{ ['--glow-color' as string]: glow }}>
       <div className="now-playing__backdrop" aria-hidden="true" />
-      <div className="now-playing__scrollable scroll-area" onTouchStart={handleTouchStart} onTouchEnd={handleTouchEnd}>
-        <header className="now-playing__header">
+      <div className="now-playing__scrollable scroll-area">
+        {/* Swipe-to-dismiss only starts from the header/handle — not the
+         * whole scrollable sheet. It used to be attached to the entire
+         * container, which meant it was quietly racing every drag gesture
+         * inside Now Playing for the same touch: dragging the seek bar,
+         * scrubbing, or even tapping Previous/Next with a little natural
+         * finger drift could get partially "claimed" by this listener,
+         * which is what made those controls feel like they sometimes
+         * didn't respond. Scoping it to the drag handle at the top
+         * (the same area every native player uses for this gesture)
+         * removes that contention entirely. */}
+        <header
+          className="now-playing__header"
+          onTouchStart={handleTouchStart}
+          onTouchEnd={handleTouchEnd}
+        >
           <button className="now-playing__collapse" onClick={onClose} aria-label="Close Now Playing">
             <ChevronDownIcon size={24} />
           </button>
@@ -112,7 +128,12 @@ export function NowPlaying({ open, onClose }: NowPlayingProps) {
           </button>
         </header>
 
-        <div className="now-playing__handle" aria-hidden="true" />
+        <div
+          className="now-playing__handle"
+          aria-hidden="true"
+          onTouchStart={handleTouchStart}
+          onTouchEnd={handleTouchEnd}
+        />
 
         <div className="now-playing__art-wrap">
           <AlbumArt
@@ -214,6 +235,10 @@ export function NowPlaying({ open, onClose }: NowPlayingProps) {
             <TimerIcon size={18} />
             <span>Sleep</span>
           </button>
+          <button className="now-playing__extra-button" onClick={() => setEqOpen(true)}>
+            <EqualizerIcon size={18} />
+            <span>EQ</span>
+          </button>
           <button className="now-playing__extra-button" onClick={() => setQueueOpen(true)}>
             <QueueIcon size={18} />
             <span>Queue</span>
@@ -223,6 +248,7 @@ export function NowPlaying({ open, onClose }: NowPlayingProps) {
 
       <QueueDrawer open={queueOpen} onClose={() => setQueueOpen(false)} />
       <SleepTimerSheet open={sleepOpen} onClose={() => setSleepOpen(false)} />
+      <EqualizerSheet open={eqOpen} onClose={() => setEqOpen(false)} />
       <AddToPlaylistSheet
         open={addToPlaylistOpen}
         trackIds={[currentTrack.id]}

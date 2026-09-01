@@ -3,8 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useLibraryStore } from '@/stores/libraryStore';
 import { AddMusicButton } from '@/components/AddMusicButton';
 import { EmptyState } from '@/components/EmptyState';
-import { HorizontalScroller, PlaylistCard } from '@/components/Cards';
-import { TrackRow } from '@/components/TrackRow';
+import { HorizontalScroller, PlaylistCard, TrackCard } from '@/components/Cards';
 import { TrackActionsMenu } from '@/components/TrackActionsMenu';
 import { usePlayerStore } from '@/stores/playerStore';
 import { UploadIcon, SearchIcon, SettingsIcon } from '@/components/icons';
@@ -13,7 +12,12 @@ import { useState } from 'react';
 import type { Track } from '@/types/models';
 import './Home.css';
 
-function CompactTrackScroller({
+/** Horizontal, art-forward row of tracks — the same card shape as the
+ * Albums/Playlists rows, used for Recently Played / Recently Added /
+ * Favorites on Home so every section on this screen reads consistently
+ * as "art card you can scroll", rather than mixing full-width rows in
+ * with art-card rows. */
+function TrackCardScroller({
   tracks,
   onOpenMenu,
 }: {
@@ -23,23 +27,21 @@ function CompactTrackScroller({
   const currentTrackId = usePlayerStore((s) => s.currentTrackId);
   const isPlaying = usePlayerStore((s) => s.isPlaying);
   const playQueue = usePlayerStore((s) => s.playQueue);
-  const toggleFavorite = useLibraryStore((s) => s.toggleFavorite);
   const trackIds = tracks.map((t) => t.id);
 
   return (
-    <div className="home-compact-list">
+    <HorizontalScroller>
       {tracks.map((track, index) => (
-        <TrackRow
+        <TrackCard
           key={track.id}
           track={track}
           isActive={track.id === currentTrackId}
           isPlaying={isPlaying}
           onPlay={() => void playQueue(trackIds, index)}
-          onToggleFavorite={() => void toggleFavorite(track.id)}
           onOpenMenu={() => onOpenMenu(track, trackIds)}
         />
       ))}
-    </div>
+    </HorizontalScroller>
   );
 }
 
@@ -99,8 +101,11 @@ export function Home() {
         <section className="section">
           <div className="section-heading">
             <h2 className="section-title font-display">Recently Played</h2>
+            <button className="section-link" onClick={() => navigate('/recently-played')}>
+              See all
+            </button>
           </div>
-          <CompactTrackScroller tracks={recentlyPlayed} onOpenMenu={openMenu} />
+          <TrackCardScroller tracks={recentlyPlayed} onOpenMenu={openMenu} />
         </section>
       )}
 
@@ -108,8 +113,11 @@ export function Home() {
         <section className="section">
           <div className="section-heading">
             <h2 className="section-title font-display">Recently Added</h2>
+            <button className="section-link" onClick={() => navigate('/library/songs')}>
+              See all
+            </button>
           </div>
-          <CompactTrackScroller tracks={recentlyAdded} onOpenMenu={openMenu} />
+          <TrackCardScroller tracks={recentlyAdded} onOpenMenu={openMenu} />
         </section>
       )}
 
@@ -121,7 +129,7 @@ export function Home() {
               See all
             </button>
           </div>
-          <CompactTrackScroller tracks={favorites} onOpenMenu={openMenu} />
+          <TrackCardScroller tracks={favorites} onOpenMenu={openMenu} />
         </section>
       )}
 

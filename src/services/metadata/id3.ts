@@ -51,6 +51,51 @@ function readSyncSafeInt(bytes: Uint8Array, offset: number): number {
   );
 }
 
+/**
+ * Reverses ID3's "unsynchronisation" scheme: writers insert a $00 byte after
+ * every $FF to guarantee no byte sequence in the tag can be mistaken for an
+ * MPEG sync signal. Embedded JPEG artwork is full of $FF bytes (JPEG marker
+ * codes), so any tag written with unsynchronisation on (the whole-tag flag
+ * in ID3v2.2/2.3, or the per-frame flag in ID3v2.4) has extra $00 bytes
+ * padded into the picture data. Skipping this step is why some covers came
+ * out missing or visibly corrupted while plain text frames mostly still
+ * "worked" (trailing nulls got trimmed anyway).
+ */
+function removeUnsynchronization(bytes: Uint8Array): Uint8Array {
+  let hasPattern = false;
+  for (let i = 0; i < bytes.length - 1; i++) {
+    if (bytes[i] === 0xff && bytes[i + 1] === 0x00) {
+      hasPattern = true;
+      break;
+    }
+  }
+  if (!hasPattern) return bytes;
+
+  const out = new Uint8Array(bytes.length);
+  let o = 0;
+  for (let i = 0; i < bytes.length; i++) {
+    out[o++] = bytes[i];
+    if (bytes[i] === 0xff && bytes[i + 1] === 0x00) {
+      i++; // drop the padding $00 that follows an $FF
+    }
+  }
+  return out.subarray(0, o);
+}
+
+/** Finds a text-frame string terminator: a single $00 for Latin-1/UTF-8
+ * frames, but an aligned $00 $00 pair for UTF-16 frames (a lone $00 is
+ * just the high byte of an ASCII character in UTF-16 and would truncate
+ * the string early). */
+function findTerminator(bytes: Uint8Array, offset: number, isUtf16: boolean): number {
+  if (!isUtf16) return bytes.indexOf(0, offset);
+  let i = offset;
+  while (i + 1 < bytes.length) {
+    if (bytes[i] === 0 && bytes[i + 1] === 0) return i;
+    i += 2;
+  }
+  return -1;
+}
+
 function decodeTextFrame(bytes: Uint8Array): string {
   if (bytes.length === 0) return '';
   const encodingByte = bytes[0];
@@ -69,20 +114,38 @@ function decodeTextFrame(bytes: Uint8Array): string {
   }
 }
 
-function parsePictureFrameV2(bytes: Uint8Array): Id3Tags['picture'] | undefined {
+const V2_IMAGE_FORMAT_MIME: Record<string, string> = {
+  JPG: 'image/jpeg',
+  PNG: 'image/png',
+  GIF: 'image/gif',
+  BMP: 'image/bmp',
+};
+
+function parsePictureFrameV2(bytes: Uint8Array, isLegacyPicFrame: boolean): Id3Tags['picture'] | undefined {
   try {
-    // APIC (v2.3/2.4): [encoding(1)][mime(0-terminated)][pic type(1)][desc(0-terminated)][data...]
+    const encodingByte = bytes[0];
+    const isUtf16 = encodingByte === 1 || encodingByte === 2;
     let offset = 1;
-    const mimeEnd = bytes.indexOf(0, offset);
-    if (mimeEnd === -1) return undefined;
-    const mimeType = new TextDecoder('iso-8859-1').decode(bytes.subarray(offset, mimeEnd)) || 'image/jpeg';
-    offset = mimeEnd + 1;
+    let mimeType: string;
+
+    if (isLegacyPicFrame) {
+      // PIC (v2.2): [encoding(1)][image format, 3 chars, NOT terminated][pic type(1)][desc(term)][data...]
+      const formatCode = new TextDecoder('iso-8859-1').decode(bytes.subarray(offset, offset + 3)).toUpperCase();
+      mimeType = V2_IMAGE_FORMAT_MIME[formatCode] || 'image/jpeg';
+      offset += 3;
+    } else {
+      // APIC (v2.3/2.4): [encoding(1)][mime(0-terminated)][pic type(1)][desc(term)][data...]
+      const mimeEnd = bytes.indexOf(0, offset);
+      if (mimeEnd === -1) return undefined;
+      mimeType = new TextDecoder('iso-8859-1').decode(bytes.subarray(offset, mimeEnd)) || 'image/jpeg';
+      offset = mimeEnd + 1;
+    }
+
     offset += 1; // picture type byte
-    // description may be null-terminated in 1 or 2 bytes depending on encoding;
-    // we scan for a single 0x00 which works for the common iso-8859-1/utf-8 case
-    // and is good enough for a best-effort extractor.
-    const descEnd = bytes.indexOf(0, offset);
-    offset = descEnd === -1 ? offset : descEnd + 1;
+
+    const descEnd = findTerminator(bytes, offset, isUtf16);
+    offset = descEnd === -1 ? offset : descEnd + (isUtf16 ? 2 : 1);
+
     const data = bytes.subarray(offset);
     if (data.length < 100) return undefined; // implausibly small, likely mis-parsed
     return { mimeType, data };
@@ -92,19 +155,32 @@ function parsePictureFrameV2(bytes: Uint8Array): Id3Tags['picture'] | undefined 
 }
 
 export function parseId3v2(buffer: ArrayBuffer): Id3Tags {
-  const bytes = new Uint8Array(buffer);
+  const rawBytes = new Uint8Array(buffer);
   const tags: Id3Tags = {};
 
-  if (bytes.length < 10 || bytes[0] !== 0x49 || bytes[1] !== 0x44 || bytes[2] !== 0x33) {
+  if (rawBytes.length < 10 || rawBytes[0] !== 0x49 || rawBytes[1] !== 0x44 || rawBytes[2] !== 0x33) {
     return tags; // no "ID3" header
   }
 
-  const majorVersion = bytes[3];
-  const flags = bytes[5];
-  const tagSize = readSyncSafeInt(bytes, 6);
-  let offset = 10;
+  const majorVersion = rawBytes[3];
+  const headerFlags = rawBytes[5];
+  const tagSize = readSyncSafeInt(rawBytes, 6);
+  const rawTagEnd = Math.min(rawBytes.length, 10 + tagSize);
 
-  const hasExtendedHeader = (flags & 0x40) !== 0;
+  // Tag-level unsynchronisation (ID3v2.2/2.3; some v2.4 writers still set
+  // it too) applies to everything from byte 10 onward, so undo it once,
+  // up front, on its own buffer — frame offsets below are computed
+  // against this de-synced buffer, not the raw file bytes.
+  const globalUnsync = (headerFlags & 0x80) !== 0;
+  let bytes: Uint8Array = rawBytes.subarray(10, rawTagEnd);
+  if (globalUnsync) {
+    bytes = removeUnsynchronization(bytes);
+  }
+
+  let offset = 0;
+  const tagEnd = bytes.length;
+
+  const hasExtendedHeader = (headerFlags & 0x40) !== 0;
   if (hasExtendedHeader && majorVersion >= 3) {
     const extSize =
       majorVersion === 4
@@ -113,13 +189,12 @@ export function parseId3v2(buffer: ArrayBuffer): Id3Tags {
     offset += extSize + (majorVersion === 4 ? 0 : 4);
   }
 
-  const tagEnd = Math.min(bytes.length, 10 + tagSize);
   const frameHeaderSize = majorVersion === 2 ? 6 : 10;
-  const idSize = majorVersion === 2 ? 3 : 4;
 
   while (offset + frameHeaderSize <= tagEnd) {
     let frameId: string;
     let frameSize: number;
+    let formatFlags = 0;
 
     if (majorVersion === 2) {
       frameId = String.fromCharCode(bytes[offset], bytes[offset + 1], bytes[offset + 2]);
@@ -130,15 +205,33 @@ export function parseId3v2(buffer: ArrayBuffer): Id3Tags {
         majorVersion === 4
           ? readSyncSafeInt(bytes, offset + 4)
           : (bytes[offset + 4] << 24) | (bytes[offset + 5] << 16) | (bytes[offset + 6] << 8) | bytes[offset + 7];
+      formatFlags = bytes[offset + 9];
     }
 
     if (!frameId.trim() || frameSize <= 0 || frameSize > tagEnd - offset - frameHeaderSize) break;
 
     const frameStart = offset + frameHeaderSize;
-    const frameBytes = bytes.subarray(frameStart, frameStart + frameSize);
+    let frameBytes: Uint8Array = bytes.subarray(frameStart, frameStart + frameSize);
+
+    if (majorVersion === 4 && formatFlags) {
+      const hasGroupId = (formatFlags & 0x40) !== 0;
+      const isCompressed = (formatFlags & 0x08) !== 0;
+      const isEncrypted = (formatFlags & 0x04) !== 0;
+      const frameUnsync = (formatFlags & 0x02) !== 0;
+      const hasDataLengthIndicator = (formatFlags & 0x01) !== 0;
+
+      if (isCompressed || isEncrypted) {
+        // Not supported by this minimal reader — skip rather than parse garbage.
+        offset = frameStart + frameSize;
+        continue;
+      }
+      if (hasGroupId) frameBytes = frameBytes.subarray(1);
+      if (hasDataLengthIndicator) frameBytes = frameBytes.subarray(4);
+      if (frameUnsync) frameBytes = removeUnsynchronization(frameBytes);
+    }
 
     if (frameId === 'APIC' || frameId === 'PIC') {
-      const pic = parsePictureFrameV2(frameBytes);
+      const pic = parsePictureFrameV2(frameBytes, frameId === 'PIC');
       if (pic) tags.picture = pic;
     } else {
       const mapKey = majorVersion === 2 ? FRAME_MAP_V22[frameId] : FRAME_MAP_V23[frameId];

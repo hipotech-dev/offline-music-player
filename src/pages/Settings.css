@@ -140,3 +140,95 @@
   background: var(--accent);
   color: white;
 }
+
+.settings-eq-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--border);
+  width: 100%;
+  text-align: left;
+}
+
+.settings-eq-row__icon {
+  display: flex;
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+.settings-eq-row__text {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.settings-eq-row__sub {
+  font-size: 12.5px;
+}
+
+.settings-crossfade-slider {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) 0 var(--space-3);
+  border-bottom: 1px solid var(--border);
+}
+
+.settings-crossfade-value {
+  font-size: 13px;
+  min-width: 28px;
+  text-align: right;
+  flex-shrink: 0;
+}
+
+.settings-range {
+  -webkit-appearance: none;
+  appearance: none;
+  flex: 1;
+  height: 28px;
+  background: transparent;
+  cursor: pointer;
+  /* Sits inside the vertically-scrolling settings page. Without an
+   * explicit hint, iOS Safari sometimes needs a moment to decide whether
+   * a touch-drag here is meant for this horizontal slider or for
+   * scrolling the page — which is exactly what made the crossfade
+   * duration slider feel like it "stuck" on some drags. `pan-y` tells
+   * the browser up front: vertical motion here is a page scroll, this
+   * element only ever needs horizontal drags for itself, so there's
+   * nothing left to disambiguate. */
+  touch-action: pan-y;
+}
+
+.settings-range::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-hover);
+}
+
+.settings-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 16px;
+  height: 16px;
+  margin-top: -6px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+}
+
+.settings-range::-moz-range-track {
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-hover);
+}
+
+.settings-range::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border: none;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+}

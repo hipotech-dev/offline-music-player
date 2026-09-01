@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useLibraryStore } from '@/stores/libraryStore';
 import { usePlayerStore } from '@/stores/playerStore';
@@ -9,7 +9,7 @@ import { PickTracksSheet } from '@/components/PickTracksSheet';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { EmptyState } from '@/components/EmptyState';
 import { useToast } from '@/components/Toast';
-import { ChevronLeftIcon, EditIcon, PlayIcon, PlaylistIcon, PlusIcon, ShuffleIcon, TrashIcon } from '@/components/icons';
+import { CameraIcon, ChevronLeftIcon, EditIcon, PlayIcon, PlaylistIcon, PlusIcon, ShuffleIcon, TrashIcon } from '@/components/icons';
 import { pluralize, formatDuration } from '@/utils/format';
 import type { Track } from '@/types/models';
 import './DetailPage.css';
@@ -22,6 +22,7 @@ export function PlaylistDetail() {
   const removeTrackFromPlaylist = useLibraryStore((s) => s.removeTrackFromPlaylist);
   const reorderPlaylist = useLibraryStore((s) => s.reorderPlaylist);
   const renamePlaylist = useLibraryStore((s) => s.renamePlaylist);
+  const setPlaylistArtwork = useLibraryStore((s) => s.setPlaylistArtwork);
   const deletePlaylist = useLibraryStore((s) => s.deletePlaylist);
   const playQueue = usePlayerStore((s) => s.playQueue);
   const currentTrackId = usePlayerStore((s) => s.currentTrackId);
@@ -35,6 +36,8 @@ export function PlaylistDetail() {
   const [menuTrack, setMenuTrack] = useState<Track | null>(null);
   const [dragFrom, setDragFrom] = useState<number | null>(null);
   const [addSongsOpen, setAddSongsOpen] = useState(false);
+  const [savingArtwork, setSavingArtwork] = useState(false);
+  const artworkInputRef = useRef<HTMLInputElement>(null);
 
   const playlist = playlists.find((p) => p.id === decodeURIComponent(id));
   const playlistTracks = useMemo(() => {
@@ -56,13 +59,49 @@ export function PlaylistDetail() {
   const ids = playlistTracks.map((t) => t.id);
   const totalDuration = playlistTracks.reduce((sum, t) => sum + t.duration, 0);
 
+  const handlePickArtwork = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setSavingArtwork(true);
+    try {
+      await setPlaylistArtwork(playlist.id, file);
+    } catch {
+      showToast("Couldn't update the cover. Try again.", { variant: 'error' });
+    } finally {
+      setSavingArtwork(false);
+    }
+  };
+
   return (
     <div className="page detail-page">
       <button className="back-button" onClick={() => navigate(-1)}>
         <ChevronLeftIcon size={18} /> Back
       </button>
       <div className="detail-header">
-        <AlbumArt artworkId={playlist.artworkId} seed={playlist.name} rounded="lg" className="detail-header__art" />
+        {/* Every playlist can get a custom cover — tap the art to pick an
+         * image from the device, same picker pattern as editing a track's
+         * embedded artwork. Falls back to the generated gradient+initial
+         * placeholder (via AlbumArt) until one is set. */}
+        <button
+          type="button"
+          className="detail-header__art-button"
+          onClick={() => artworkInputRef.current?.click()}
+          disabled={savingArtwork}
+          aria-label={playlist.artworkId ? 'Change playlist cover' : 'Add playlist cover'}
+        >
+          <AlbumArt artworkId={playlist.artworkId} seed={playlist.name} rounded="lg" className="detail-header__art" />
+          <span className="detail-header__art-badge" aria-hidden="true">
+            <CameraIcon size={16} />
+          </span>
+        </button>
+        <input
+          ref={artworkInputRef}
+          type="file"
+          accept="image/*"
+          className="visually-hidden"
+          onChange={handlePickArtwork}
+        />
         {renaming ? (
           <input
             autoFocus

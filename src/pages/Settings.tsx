@@ -4,16 +4,23 @@ import { useLibraryStore } from '@/stores/libraryStore';
 import { usePlayerStore } from '@/stores/playerStore';
 import { StorageIndicator } from '@/components/StorageIndicator';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { EqualizerSheet } from '@/components/EqualizerSheet';
 import { useToast } from '@/components/Toast';
 import { exportLibraryBackup, downloadBackupFile, readBackupFile, restoreLibraryBackup } from '@/services/backup/backup';
 import { requestPersistentStorage } from '@/services/storage/quota';
-import { SunIcon, MoonIcon, DeviceIcon } from '@/components/icons';
+import { SunIcon, MoonIcon, DeviceIcon, EqualizerIcon, ChevronLeftIcon } from '@/components/icons';
 import { pluralize } from '@/utils/format';
+import { findPreset, CUSTOM_PRESET_ID } from '@/services/audio/equalizer';
 import type { ThemePreference } from '@/types/models';
 import type { DuplicatePolicy } from '@/features/import/importPipeline';
 import './Settings.css';
 
 const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
+
+function equalizerPresetLabel(presetId: string): string {
+  if (presetId === CUSTOM_PRESET_ID) return 'Custom';
+  return findPreset(presetId)?.name ?? 'On';
+}
 
 export function Settings() {
   const settings = useSettingsStore((s) => s.settings);
@@ -28,9 +35,14 @@ export function Settings() {
   const toggleShuffle = usePlayerStore((s) => s.toggleShuffle);
   const repeatMode = usePlayerStore((s) => s.repeatMode);
   const cycleRepeatMode = usePlayerStore((s) => s.cycleRepeatMode);
+  const crossfade = usePlayerStore((s) => s.crossfade);
+  const setCrossfadeEnabled = usePlayerStore((s) => s.setCrossfadeEnabled);
+  const setCrossfadeDuration = usePlayerStore((s) => s.setCrossfadeDuration);
+  const equalizer = usePlayerStore((s) => s.equalizer);
   const { showToast } = useToast();
 
   const [confirmClear, setConfirmClear] = useState(false);
+  const [equalizerOpen, setEqualizerOpen] = useState(false);
   const restoreInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -97,6 +109,44 @@ export function Settings() {
             label="Resume playback"
           />
         </Row>
+      </Section>
+
+      <Section title="Audio">
+        <button className="settings-eq-row" onClick={() => setEqualizerOpen(true)}>
+          <span className="settings-eq-row__icon">
+            <EqualizerIcon size={20} />
+          </span>
+          <span className="settings-eq-row__text">
+            <span className="settings-row__label">Equalizer</span>
+            <span className="text-tertiary settings-eq-row__sub">
+              {equalizer.enabled ? equalizerPresetLabel(equalizer.preset) : 'Off'}
+            </span>
+          </span>
+          <ChevronLeftIcon size={18} style={{ transform: 'rotate(180deg)' }} />
+        </button>
+        <Row label="Crossfade">
+          <Toggle checked={crossfade.enabled} onChange={setCrossfadeEnabled} label="Crossfade" />
+        </Row>
+        {crossfade.enabled && (
+          <div className="settings-crossfade-slider">
+            <input
+              type="range"
+              min={1}
+              max={12}
+              step={1}
+              value={crossfade.durationSeconds}
+              onChange={(e) => setCrossfadeDuration(Number(e.target.value))}
+              aria-label="Crossfade duration"
+              className="settings-range"
+            />
+            <span className="text-secondary font-mono settings-crossfade-value">
+              {crossfade.durationSeconds}s
+            </span>
+          </div>
+        )}
+        <p className="settings-note text-tertiary">
+          Blends the end of each song into the start of the next as your queue advances.
+        </p>
       </Section>
 
       <Section title="Library">
@@ -207,6 +257,7 @@ export function Settings() {
         }}
         onCancel={() => setConfirmClear(false)}
       />
+      <EqualizerSheet open={equalizerOpen} onClose={() => setEqualizerOpen(false)} />
     </div>
   );
 }

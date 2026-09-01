@@ -274,3 +274,24 @@ export const DragHandleIcon = (p: IconProps) => (
     <circle cx="15" cy="18" r="1.4" />
   </svg>
 );
+
+export const EqualizerIcon = (p: IconProps) => (
+  <svg {...base(p)}>
+    <path d="M5 21V13" />
+    <path d="M5 9V3" />
+    <path d="M12 21V15" />
+    <path d="M12 11V3" />
+    <path d="M19 21V17" />
+    <path d="M19 13V3" />
+    <path d="M2.5 11h5" />
+    <path d="M9.5 13h5" />
+    <path d="M16.5 15h5" />
+  </svg>
+);
+
+export const CrossfadeIcon = (p: IconProps) => (
+  <svg {...base(p)}>
+    <path d="M3 8c3 0 4.5 8 7.5 8s4.5-8 7.5-8" opacity="0.45" />
+    <path d="M3 16c3 0 4.5-8 7.5-8s4.5 8 7.5 8" />
+  </svg>
+);

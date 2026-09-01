@@ -268,6 +268,15 @@ export async function renamePlaylist(id: string, name: string): Promise<void> {
   await db.put('playlists', { ...p, name, updatedAt: Date.now() });
 }
 
+export async function updatePlaylistArtwork(id: string, artworkId: string | null): Promise<Playlist | undefined> {
+  const db = await getDB();
+  const p = await db.get('playlists', id);
+  if (!p) return undefined;
+  const updated: Playlist = { ...p, artworkId, updatedAt: Date.now() };
+  await db.put('playlists', updated);
+  return updated;
+}
+
 export async function deletePlaylist(id: string): Promise<void> {
   const db = await getDB();
   await db.delete('playlists', id);

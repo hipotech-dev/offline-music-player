@@ -1,12 +1,21 @@
+/* Sized from the same corrected --app-height as .app-shell (see
+ * useViewportHeight) rather than a bare 100%, and scrollable: a dialog
+ * taller than the visible screen used to simply overflow past the
+ * bottom edge with no way to reach it — exactly how the Save/Cancel row
+ * ended up hidden behind the nav instead of above it. */
 .dialog-scrim {
   position: fixed;
   inset: 0;
+  height: var(--app-height, 100%);
   background: var(--overlay-scrim);
   display: flex;
   align-items: center;
   justify-content: center;
   z-index: 900;
   padding: var(--space-5);
+  padding-bottom: calc(var(--space-5) + var(--safe-bottom));
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
   animation: scrim-in var(--duration-fast) var(--ease-standard);
 }
 
@@ -17,10 +26,15 @@
   padding: var(--space-5);
   width: 100%;
   max-width: 360px;
+  max-height: 100%;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
   animation: dialog-in var(--duration-base) var(--ease-standard);
+  /* Push content up off the scrim's own margin so the dialog can shrink
+     without collapsing its own scroll room. */
+  margin: auto;
 }
 
 .dialog__title {

@@ -141,6 +141,11 @@
   height: 28px;
   background: transparent;
   cursor: pointer;
+  /* Same reasoning as .settings-range: this lives inside a scrollable
+   * sheet, and without this hint a horizontal seek-drag could
+   * occasionally get read as an attempt to scroll the sheet instead,
+   * making the seek bar feel unresponsive on some drags. */
+  touch-action: pan-y;
 }
 
 .now-playing__scrubber::-webkit-slider-runnable-track {

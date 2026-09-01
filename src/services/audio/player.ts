@@ -1,6 +1,19 @@
 import type { RepeatMode } from '@/types/models';
 import { getAudioObjectUrl } from '@/services/storage/audioBlobStore';
 import { generateShuffleOrder } from './shuffle';
+import { EQ_BANDS, FLAT_BANDS } from './equalizer';
+
+export interface EqualizerState {
+  enabled: boolean;
+  preset: string;
+  /** dB gain per band, same order as EQ_BANDS. */
+  bands: number[];
+}
+
+export interface CrossfadeState {
+  enabled: boolean;
+  durationSeconds: number;
+}
 
 export interface PlayerSnapshot {
   currentTrackId: string | null;
@@ -17,25 +30,58 @@ export interface PlayerSnapshot {
   muted: boolean;
   playbackRate: number;
   error: { trackId: string; message: string } | null;
+  equalizer: EqualizerState;
+  crossfade: CrossfadeState;
 }
 
 type Listener = (snapshot: PlayerSnapshot) => void;
 
 const PLAY_THRESHOLD_MIN_SECONDS = 30;
 const PLAY_THRESHOLD_MIN_RATIO = 0.5;
+const GAIN_RAMP_SECONDS = 0.05;
+
+/** One of the two parallel playback chains. Two decks exist purely so a
+ * second track can start playing (on the inactive deck) while the first is
+ * still audible (on the active deck), which is what makes crossfading
+ * possible — a single <audio> element can only ever play one src. */
+interface Deck {
+  audio: HTMLAudioElement;
+  source: MediaElementAudioSourceNode;
+  gain: GainNode;
+  objectUrl: string | null;
+}
 
 /**
- * Owns the single <audio> element used for playback and the in-memory queue
- * state. Kept separate from React so playback can't hiccup on a re-render,
- * and so there is exactly one audio element for the whole app (required for
- * iOS background audio + Media Session to behave consistently).
+ * Owns playback for the whole app: two <audio> elements ("decks") routed
+ * through a shared Web Audio graph (deck gain -> EQ filter chain -> master
+ * gain -> speakers), plus the in-memory queue state. Kept separate from
+ * React so playback can't hiccup on a re-render, and so there is exactly
+ * one pair of audio elements for the whole app (required for iOS
+ * background audio + Media Session to behave consistently).
+ *
+ * The Web Audio graph (AudioContext, filters, gain nodes) is built lazily
+ * on first real use (see `ensureGraph`) rather than in the constructor:
+ * creating an AudioContext is harmless at any time, but browsers leave it
+ * "suspended" until a user gesture resumes it, and building it lazily also
+ * keeps this class safe to import in non-browser environments (tests)
+ * where AudioContext doesn't exist at all.
  */
 export class PlayerEngine {
-  private audio: HTMLAudioElement;
+  private ctx: AudioContext | null = null;
+  private masterGain: GainNode | null = null;
+  private eqFilters: BiquadFilterNode[] = [];
+  private decks: [Deck, Deck] | null = null;
+  private activeDeckIndex: 0 | 1 = 0;
+  private resumeWatchdog: ReturnType<typeof setInterval> | null = null;
+
   private listeners = new Set<Listener>();
-  private currentObjectUrl: string | null = null;
   private playCounted = false;
   private loadToken = 0;
+
+  private crossfadeEnabled = false;
+  private crossfadeDurationSeconds = 5;
+  private crossfading = false;
+  private crossfadeCleanupTimer: ReturnType<typeof setTimeout> | null = null;
 
   private state: PlayerSnapshot = {
     currentTrackId: null,
@@ -52,61 +98,201 @@ export class PlayerEngine {
     muted: false,
     playbackRate: 1,
     error: null,
+    equalizer: { enabled: false, preset: 'flat', bands: FLAT_BANDS },
+    crossfade: { enabled: false, durationSeconds: 5 },
   };
 
   onTrackEnded: ((trackId: string) => void) | null = null;
   onPlayCountable: ((trackId: string) => void) | null = null;
   onPositionTick: ((trackId: string, position: number) => void) | null = null;
+  /** Asks the store which track (and queue index) would play next, using
+   * the same shuffle/repeat rules as the "Next" button — without this the
+   * engine has no idea what "next" means, since queue navigation logic
+   * lives in the store, not here. Returns null if nothing should follow
+   * (end of queue with repeat off, empty queue, etc). */
+  getNextTrackForCrossfade: (() => { trackId: string; queueIndex: number } | null) | null = null;
+  /** Fired once a crossfade has committed to the next track (audio is
+   * already playing on the other deck) so the store can update its queue
+   * bookkeeping and track metadata without re-triggering a load. */
+  onCrossfadeAdvance: ((trackId: string, queueIndex: number, fromTrackId: string | null) => void) | null = null;
 
-  constructor() {
-    this.audio = new Audio();
-    this.audio.preload = 'auto';
-    // iOS Safari's Now Playing widget (lock screen / control center) only
-    // reliably keeps the Media Session — and its previous/next/play/pause
-    // buttons — alive for an <audio> element that's actually attached to
-    // the document. An element created with `new Audio()` but never
-    // inserted into the DOM works for in-app playback, but iOS can drop or
-    // never show the lock-screen transport controls for it, especially
-    // once the tab is backgrounded. Keep it in the DOM (invisible) so the
-    // OS treats it as a real, persistent playback session.
-    this.audio.setAttribute('playsinline', 'true');
-    this.audio.style.display = 'none';
-    if (typeof document !== 'undefined' && document.body) {
-      document.body.appendChild(this.audio);
-    }
-    this.bindAudioEvents();
+  private get activeDeck(): Deck {
+    this.ensureGraph();
+    return this.decks![this.activeDeckIndex];
   }
 
-  private bindAudioEvents(): void {
-    this.audio.addEventListener('play', () => this.patch({ isPlaying: true }));
-    this.audio.addEventListener('pause', () => this.patch({ isPlaying: false }));
-    this.audio.addEventListener('waiting', () => this.patch({ isLoading: true }));
-    this.audio.addEventListener('canplay', () => this.patch({ isLoading: false }));
-    this.audio.addEventListener('durationchange', () => {
-      this.patch({ duration: Number.isFinite(this.audio.duration) ? this.audio.duration : 0 });
+  private get inactiveDeck(): Deck {
+    this.ensureGraph();
+    return this.decks![this.activeDeckIndex === 0 ? 1 : 0];
+  }
+
+  /** Builds the AudioContext graph and the two decks, once. Safe to call
+   * repeatedly. */
+  private ensureGraph(): void {
+    if (this.ctx) return;
+    if (typeof window === 'undefined') return;
+    const AudioContextCtor =
+      window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioContextCtor) return;
+
+    const ctx = new AudioContextCtor();
+    this.ctx = ctx;
+
+    const masterGain = ctx.createGain();
+    masterGain.gain.value = this.state.muted ? 0 : this.state.volume;
+    masterGain.connect(ctx.destination);
+    this.masterGain = masterGain;
+
+    this.eqFilters = EQ_BANDS.map((band) => {
+      const filter = ctx.createBiquadFilter();
+      filter.type = band.type;
+      filter.frequency.value = band.frequency;
+      if (band.type === 'peaking') filter.Q.value = band.q ?? 1;
+      filter.gain.value = 0;
+      return filter;
     });
-    this.audio.addEventListener('timeupdate', () => {
-      this.patch({ position: this.audio.currentTime });
-      this.maybeCountPlay();
-      if (this.state.currentTrackId) {
-        this.onPositionTick?.(this.state.currentTrackId, this.audio.currentTime);
+    for (let i = 0; i < this.eqFilters.length - 1; i++) {
+      this.eqFilters[i].connect(this.eqFilters[i + 1]);
+    }
+    const lastFilter = this.eqFilters[this.eqFilters.length - 1];
+    lastFilter?.connect(masterGain);
+
+    const deck0 = this.buildDeck();
+    const deck1 = this.buildDeck();
+    this.decks = [deck0, deck1];
+
+    // Re-apply whatever equalizer state was set before the graph existed
+    // (e.g. restored from settings at app init, before any track played).
+    this.applyBandGains(this.state.equalizer.enabled ? this.state.equalizer.bands : FLAT_BANDS);
+
+    this.installBackgroundResumeHandling();
+  }
+
+  /** Routing playback through a Web Audio graph (required for the
+   * equalizer and crossfade — a single <audio> element has no per-band
+   * filters and can't blend two tracks) has a real cost on iOS: the OS
+   * can suspend the AudioContext the moment the screen locks or the app
+   * is backgrounded, which goes silent even though the underlying
+   * <audio> element's own `paused`/`currentTime` keep advancing as if
+   * nothing happened. Worse, a suspended context does not resume itself
+   * — coming back to the app previously left the song looking like it
+   * was "playing" (transport UI, position ticking) while producing no
+   * sound at all until the user hit pause and play again by hand.
+   *
+   * This can't guarantee true uninterrupted lock-screen audio — that's
+   * ultimately a platform policy no page-level JS can override — but it
+   * closes the much more common failure mode: as soon as the tab/app is
+   * visible again, or on any interaction, the context is proactively
+   * resumed, so playback recovers on its own instead of silently
+   * "stopping" until a manual replay. */
+  private installBackgroundResumeHandling(): void {
+    if (typeof document === 'undefined') return;
+
+    const resumeIfNeeded = () => {
+      if (this.ctx && this.ctx.state === 'suspended' && this.state.isPlaying) {
+        void this.ctx.resume();
       }
+    };
+
+    document.addEventListener('visibilitychange', resumeIfNeeded);
+    // Covers the bfcache-restore case (Safari can serve the page back from
+    // its back-forward cache without a fresh visibilitychange firing).
+    window.addEventListener('pageshow', resumeIfNeeded);
+
+    // Belt-and-suspenders: some WebKit versions suspend the context a beat
+    // after the visibilitychange event fires, so a single reactive resume
+    // can lose the race. Polling is cheap (a no-op when the context is
+    // already running) and means playback self-heals within ~2s of
+    // returning to the app even if the event-driven resume missed.
+    this.resumeWatchdog = setInterval(resumeIfNeeded, 2000);
+  }
+
+  private buildDeck(): Deck {
+    const audio = new Audio();
+    audio.preload = 'auto';
+    // Same reasoning as before: keep the element in the DOM (invisible) so
+    // iOS treats it as a real, persistent playback session for lock-screen
+    // controls, rather than something it can drop once backgrounded.
+    audio.setAttribute('playsinline', 'true');
+    audio.style.display = 'none';
+    // Explicit, not left to the browser default: this is a "playback
+    // speed" control (0.5x-2x), not a DJ-style pitch-bend, so changing
+    // speed should never make the track sound like it's playing at the
+    // wrong pitch. Most engines already default this to true, but not
+    // consistently across WebKit versions — leaving it implicit is how a
+    // rate change can end up audibly shifting pitch on some devices.
+    (audio as HTMLAudioElement & { preservesPitch?: boolean; mozPreservesPitch?: boolean; webkitPreservesPitch?: boolean }).preservesPitch = true;
+    (audio as HTMLAudioElement & { mozPreservesPitch?: boolean }).mozPreservesPitch = true;
+    (audio as HTMLAudioElement & { webkitPreservesPitch?: boolean }).webkitPreservesPitch = true;
+    if (typeof document !== 'undefined' && document.body) {
+      document.body.appendChild(audio);
+    }
+
+    const source = this.ctx!.createMediaElementSource(audio);
+    const gain = this.ctx!.createGain();
+    gain.gain.value = 1;
+    source.connect(gain);
+    const firstFilter = this.eqFilters[0];
+    if (firstFilter) gain.connect(firstFilter);
+    else gain.connect(this.masterGain!);
+
+    const deck: Deck = { audio, source, gain, objectUrl: null };
+    this.bindDeckEvents(deck);
+    return deck;
+  }
+
+  private deckIndex(deck: Deck): 0 | 1 {
+    return this.decks![0] === deck ? 0 : 1;
+  }
+
+  private bindDeckEvents(deck: Deck): void {
+    const isActive = () => this.decks !== null && this.decks[this.activeDeckIndex] === deck;
+
+    deck.audio.addEventListener('play', () => {
+      if (isActive()) this.patch({ isPlaying: true });
     });
-    this.audio.addEventListener('ended', () => {
+    deck.audio.addEventListener('pause', () => {
+      if (isActive()) this.patch({ isPlaying: false });
+    });
+    deck.audio.addEventListener('waiting', () => {
+      if (isActive()) this.patch({ isLoading: true });
+    });
+    deck.audio.addEventListener('canplay', () => {
+      if (isActive()) this.patch({ isLoading: false });
+    });
+    deck.audio.addEventListener('durationchange', () => {
+      if (isActive()) this.patch({ duration: Number.isFinite(deck.audio.duration) ? deck.audio.duration : 0 });
+    });
+    deck.audio.addEventListener('timeupdate', () => {
+      if (!isActive()) return;
+      this.patch({ position: deck.audio.currentTime });
+      this.maybeCountPlay(deck);
+      if (this.state.currentTrackId) {
+        this.onPositionTick?.(this.state.currentTrackId, deck.audio.currentTime);
+      }
+      this.maybeStartCrossfade(deck);
+    });
+    deck.audio.addEventListener('ended', () => {
+      // A crossfade already in flight handles its own transition; a stray
+      // 'ended' from the deck that's fading out (which may fire right
+      // around when the swap happens) shouldn't also trigger the normal
+      // end-of-track path.
+      if (this.crossfading) return;
+      if (!isActive()) return;
       const id = this.state.currentTrackId;
       if (id) this.onTrackEnded?.(id);
     });
-    this.audio.addEventListener('error', () => {
+    deck.audio.addEventListener('error', () => {
+      if (!isActive()) return;
       const id = this.state.currentTrackId;
-      const mediaError = this.audio.error;
-      const message = describeMediaError(mediaError);
+      const message = describeMediaError(deck.audio.error);
       this.patch({ error: id ? { trackId: id, message } : null, isLoading: false, isPlaying: false });
     });
   }
 
-  private maybeCountPlay(): void {
+  private maybeCountPlay(deck: Deck): void {
     if (this.playCounted || !this.state.currentTrackId) return;
-    const { currentTime, duration } = this.audio;
+    const { currentTime, duration } = deck.audio;
     const ratio = duration > 0 ? currentTime / duration : 0;
     if (currentTime >= PLAY_THRESHOLD_MIN_SECONDS || ratio >= PLAY_THRESHOLD_MIN_RATIO) {
       this.playCounted = true;
@@ -131,8 +317,14 @@ export class PlayerEngine {
 
   /** Loads and (optionally) plays a track's audio without touching the
    * queue — queue navigation is handled by the store, which knows about
-   * track ordering; this class only ever plays "the current track". */
+   * track ordering; this class only ever plays "the current track". Always
+   * loads onto the currently active deck and cancels any crossfade in
+   * progress, since a direct load (tap a song, hit next/previous) should
+   * take over immediately rather than blend. */
   async loadTrack(trackId: string, startPosition = 0, autoplay = true): Promise<void> {
+    this.ensureGraph();
+    this.cancelCrossfade();
+
     const token = ++this.loadToken;
     this.playCounted = false;
     this.patch({ isLoading: true, error: null, currentTrackId: trackId, position: startPosition });
@@ -140,8 +332,9 @@ export class PlayerEngine {
     const url = await getAudioObjectUrl(trackId);
     if (token !== this.loadToken) return; // a newer load superseded this one
 
-    if (this.currentObjectUrl) URL.revokeObjectURL(this.currentObjectUrl);
-    this.currentObjectUrl = url ?? null;
+    const deck = this.activeDeck;
+    if (deck.objectUrl) URL.revokeObjectURL(deck.objectUrl);
+    deck.objectUrl = url ?? null;
 
     if (!url) {
       this.patch({
@@ -151,14 +344,19 @@ export class PlayerEngine {
       return;
     }
 
-    this.audio.src = url;
-    this.audio.currentTime = startPosition;
-    this.audio.playbackRate = this.state.playbackRate;
-    this.audio.volume = this.state.muted ? 0 : this.state.volume;
+    deck.audio.src = url;
+    deck.audio.currentTime = startPosition;
+    deck.audio.playbackRate = this.state.playbackRate;
+    if (this.ctx) {
+      deck.gain.gain.cancelScheduledValues(this.ctx.currentTime);
+      deck.gain.gain.setValueAtTime(1, this.ctx.currentTime);
+    }
+    this.applyMasterGain(this.state.muted ? 0 : this.state.volume, true);
 
     if (autoplay) {
       try {
-        await this.audio.play();
+        await this.ctx!.resume();
+        await deck.audio.play();
       } catch {
         // Autoplay can be blocked (e.g. no prior user gesture) — leave
         // paused rather than throwing; the UI will show a Play button.
@@ -167,41 +365,63 @@ export class PlayerEngine {
   }
 
   play(): Promise<void> {
-    return this.audio.play().catch(() => undefined);
+    this.ensureGraph();
+    void this.ctx!.resume();
+    return this.activeDeck.audio.play().catch(() => undefined);
   }
 
   pause(): void {
-    this.audio.pause();
+    this.activeDeck.audio.pause();
+    // If a crossfade is mid-flight, the deck fading in is also "live" —
+    // pause it too so resuming later doesn't leave two tracks overlapping.
+    if (this.crossfading) this.inactiveDeck.audio.pause();
   }
 
   togglePlay(): void {
-    if (this.audio.paused) void this.play();
+    if (this.activeDeck.audio.paused) void this.play();
     else this.pause();
   }
 
   seekTo(seconds: number): void {
+    if (this.crossfading) this.cancelCrossfade();
     const clamped = Math.max(0, Math.min(seconds, this.state.duration || seconds));
-    this.audio.currentTime = clamped;
+    this.activeDeck.audio.currentTime = clamped;
     this.patch({ position: clamped });
   }
 
   seekBy(deltaSeconds: number): void {
-    this.seekTo(this.audio.currentTime + deltaSeconds);
+    this.seekTo(this.activeDeck.audio.currentTime + deltaSeconds);
   }
 
   setVolume(volume: number): void {
     const clamped = Math.max(0, Math.min(1, volume));
-    this.audio.volume = this.state.muted ? 0 : clamped;
+    this.applyMasterGain(this.state.muted ? 0 : clamped);
     this.patch({ volume: clamped });
   }
 
   setMuted(muted: boolean): void {
-    this.audio.volume = muted ? 0 : this.state.volume;
+    this.applyMasterGain(muted ? 0 : this.state.volume);
     this.patch({ muted });
   }
 
+  private applyMasterGain(value: number, instant = false): void {
+    if (!this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    this.masterGain.gain.cancelScheduledValues(now);
+    if (instant) {
+      this.masterGain.gain.setValueAtTime(value, now);
+      return;
+    }
+    this.masterGain.gain.setValueAtTime(this.masterGain.gain.value, now);
+    this.masterGain.gain.linearRampToValueAtTime(value, now + GAIN_RAMP_SECONDS);
+  }
+
   setPlaybackRate(rate: number): void {
-    this.audio.playbackRate = rate;
+    // Applied to both decks (not just the active one) so a mid-crossfade
+    // rate change doesn't leave the incoming track at a different speed.
+    if (this.decks) {
+      for (const deck of this.decks) deck.audio.playbackRate = rate;
+    }
     this.patch({ playbackRate: rate });
   }
 
@@ -223,6 +443,162 @@ export class PlayerEngine {
     this.patch({ shuffle, shuffleOrder });
   }
 
+  // --- Equalizer -----------------------------------------------------
+
+  setEqualizerEnabled(enabled: boolean): void {
+    this.applyBandGains(enabled ? this.state.equalizer.bands : FLAT_BANDS);
+    this.patch({ equalizer: { ...this.state.equalizer, enabled } });
+  }
+
+  /** Replaces all band gains at once (e.g. applying a preset). */
+  setEqualizerBands(bands: number[], preset: string): void {
+    const next = { ...this.state.equalizer, bands, preset };
+    if (next.enabled) this.applyBandGains(bands);
+    this.patch({ equalizer: next });
+  }
+
+  /** Nudges a single band; flips the active preset to whatever the caller
+   * passes (the store passes 'custom' once a slider is dragged by hand). */
+  setEqualizerBand(index: number, gainDb: number, preset: string): void {
+    const bands = this.state.equalizer.bands.slice();
+    bands[index] = gainDb;
+    this.setEqualizerBands(bands, preset);
+  }
+
+  private applyBandGains(gains: number[]): void {
+    if (!this.ctx || this.eqFilters.length === 0) return;
+    const now = this.ctx.currentTime;
+    this.eqFilters.forEach((filter, i) => {
+      const g = gains[i] ?? 0;
+      filter.gain.cancelScheduledValues(now);
+      filter.gain.setValueAtTime(filter.gain.value, now);
+      filter.gain.linearRampToValueAtTime(g, now + GAIN_RAMP_SECONDS);
+    });
+  }
+
+  // --- Crossfade -------------------------------------------------------
+
+  setCrossfadeEnabled(enabled: boolean): void {
+    this.crossfadeEnabled = enabled;
+    this.patch({ crossfade: { ...this.state.crossfade, enabled } });
+  }
+
+  setCrossfadeDuration(seconds: number): void {
+    const clamped = Math.max(0, Math.min(12, seconds));
+    this.crossfadeDurationSeconds = clamped;
+    this.patch({ crossfade: { ...this.state.crossfade, durationSeconds: clamped } });
+  }
+
+  private maybeStartCrossfade(deck: Deck): void {
+    if (!this.crossfadeEnabled || this.crossfadeDurationSeconds <= 0) return;
+    if (this.crossfading) return;
+    if (this.state.repeatMode === 'one') return; // looping the same track — let it restart cleanly instead
+    const { currentTime, duration } = deck.audio;
+    if (!Number.isFinite(duration) || duration <= 0) return;
+    const remaining = duration - currentTime;
+    if (remaining > this.crossfadeDurationSeconds || remaining <= 0.05) return;
+
+    const next = this.getNextTrackForCrossfade?.();
+    if (!next) return;
+    void this.startCrossfade(next.trackId, next.queueIndex);
+  }
+
+  private async startCrossfade(nextTrackId: string, nextQueueIndex: number): Promise<void> {
+    if (this.crossfading || !this.ctx || !this.decks) return;
+    this.crossfading = true;
+
+    const fromDeckIndex = this.activeDeckIndex;
+    const fromDeck = this.decks[fromDeckIndex];
+    const fromTrackId = this.state.currentTrackId;
+    const toDeck = this.decks[fromDeckIndex === 0 ? 1 : 0];
+
+    const url = await getAudioObjectUrl(nextTrackId);
+    if (!url || !this.crossfading) {
+      // File missing, or something (seek/skip/pause) cancelled the
+      // crossfade while we were awaiting the blob — let the current track
+      // finish out normally rather than force a jump.
+      this.crossfading = false;
+      return;
+    }
+
+    if (toDeck.objectUrl) URL.revokeObjectURL(toDeck.objectUrl);
+    toDeck.objectUrl = url;
+    toDeck.audio.src = url;
+    toDeck.audio.currentTime = 0;
+    toDeck.audio.playbackRate = this.state.playbackRate;
+    const now0 = this.ctx.currentTime;
+    toDeck.gain.gain.cancelScheduledValues(now0);
+    toDeck.gain.gain.setValueAtTime(0, now0);
+
+    try {
+      await this.ctx.resume();
+      await toDeck.audio.play();
+    } catch {
+      this.crossfading = false;
+      return; // couldn't start the next track early — it'll just end normally
+    }
+
+    if (!this.crossfading) {
+      // Cancelled while awaiting play() (e.g. user hit pause/seek/skip).
+      toDeck.audio.pause();
+      return;
+    }
+
+    const dur = this.crossfadeDurationSeconds;
+    const now = this.ctx.currentTime;
+    fromDeck.gain.gain.cancelScheduledValues(now);
+    fromDeck.gain.gain.setValueAtTime(fromDeck.gain.gain.value, now);
+    fromDeck.gain.gain.linearRampToValueAtTime(0, now + dur);
+    toDeck.gain.gain.cancelScheduledValues(now);
+    toDeck.gain.gain.setValueAtTime(0, now);
+    toDeck.gain.gain.linearRampToValueAtTime(1, now + dur);
+
+    this.activeDeckIndex = this.deckIndex(toDeck);
+    this.playCounted = false;
+    this.patch({
+      currentTrackId: nextTrackId,
+      isPlaying: true,
+      isLoading: false,
+      position: 0,
+      duration: Number.isFinite(toDeck.audio.duration) ? toDeck.audio.duration : 0,
+    });
+    this.onCrossfadeAdvance?.(nextTrackId, nextQueueIndex, fromTrackId);
+
+    if (this.crossfadeCleanupTimer) clearTimeout(this.crossfadeCleanupTimer);
+    this.crossfadeCleanupTimer = setTimeout(() => {
+      fromDeck.audio.pause();
+      fromDeck.audio.currentTime = 0;
+      fromDeck.audio.removeAttribute('src');
+      fromDeck.audio.load();
+      if (fromDeck.objectUrl) {
+        URL.revokeObjectURL(fromDeck.objectUrl);
+        fromDeck.objectUrl = null;
+      }
+      fromDeck.gain.gain.setValueAtTime(1, this.ctx!.currentTime); // reset for its next use
+      this.crossfading = false;
+      this.crossfadeCleanupTimer = null;
+    }, dur * 1000 + 150);
+  }
+
+  /** Aborts any crossfade in progress (or about to start) and silences /
+   * resets the deck that was fading in, so a manual load/seek/skip doesn't
+   * leave a second track quietly playing underneath. Safe to call even
+   * when no crossfade is happening. */
+  private cancelCrossfade(): void {
+    if (this.crossfadeCleanupTimer) {
+      clearTimeout(this.crossfadeCleanupTimer);
+      this.crossfadeCleanupTimer = null;
+    }
+    if (!this.crossfading) return;
+    this.crossfading = false;
+    if (!this.decks || !this.ctx) return;
+    for (const deck of this.decks) {
+      deck.gain.gain.cancelScheduledValues(this.ctx.currentTime);
+      deck.gain.gain.setValueAtTime(1, this.ctx.currentTime);
+    }
+    this.inactiveDeck.audio.pause();
+  }
+
   restoreState(partial: Partial<PlayerSnapshot>): void {
     this.patch(partial);
   }
@@ -232,21 +608,36 @@ export class PlayerEngine {
   }
 
   destroy(): void {
-    this.audio.pause();
-    if (this.currentObjectUrl) URL.revokeObjectURL(this.currentObjectUrl);
+    this.cancelCrossfade();
+    if (this.resumeWatchdog) {
+      clearInterval(this.resumeWatchdog);
+      this.resumeWatchdog = null;
+    }
+    if (this.decks) {
+      for (const deck of this.decks) {
+        deck.audio.pause();
+        if (deck.objectUrl) URL.revokeObjectURL(deck.objectUrl);
+      }
+    }
     this.listeners.clear();
+    void this.ctx?.close();
   }
 
   /** Stops playback entirely and clears the current track, so the mini
    * player (and lock-screen controls) disappear rather than just pausing. */
   stop(): void {
     this.loadToken++; // invalidate any in-flight loadTrack()
-    this.audio.pause();
-    this.audio.removeAttribute('src');
-    this.audio.load();
-    if (this.currentObjectUrl) {
-      URL.revokeObjectURL(this.currentObjectUrl);
-      this.currentObjectUrl = null;
+    this.cancelCrossfade();
+    if (this.decks) {
+      for (const deck of this.decks) {
+        deck.audio.pause();
+        deck.audio.removeAttribute('src');
+        deck.audio.load();
+        if (deck.objectUrl) {
+          URL.revokeObjectURL(deck.objectUrl);
+          deck.objectUrl = null;
+        }
+      }
     }
     this.patch({
       currentTrackId: null,

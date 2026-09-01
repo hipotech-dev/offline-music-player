@@ -87,6 +87,22 @@ export interface PlayHistoryEntry {
 
 export type ThemePreference = 'system' | 'light' | 'dark';
 
+/** Gains are in dB, one per band, in the same order as EQ_BANDS
+ * (services/audio/equalizer.ts). `preset` is the id of the last-applied
+ * preset, or 'custom' once the person nudges a slider away from it. */
+export interface EqualizerSettings {
+  enabled: boolean;
+  preset: string;
+  bands: number[];
+}
+
+export interface CrossfadeSettings {
+  enabled: boolean;
+  /** 0 disables crossfading even if `enabled` is true (kept as a single
+   * source of truth so a duration of 0 can't get "stuck" enabled). */
+  durationSeconds: number;
+}
+
 export interface AppSettings {
   theme: ThemePreference;
   playbackSpeed: number;
@@ -99,6 +115,8 @@ export interface AppSettings {
   selectedLibraryView: 'songs' | 'albums' | 'artists' | 'genres';
   playCountThresholdSeconds: number;
   playCountThresholdRatio: number;
+  equalizer: EqualizerSettings;
+  crossfade: CrossfadeSettings;
 }
 
 export interface PlaybackState {
