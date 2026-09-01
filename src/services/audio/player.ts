@@ -46,25 +46,30 @@ const GAIN_RAMP_SECONDS = 0.05;
  * possible — a single <audio> element can only ever play one src. */
 interface Deck {
   audio: HTMLAudioElement;
-  source: MediaElementAudioSourceNode;
-  gain: GainNode;
+  /** Null until this deck has been routed through the Web Audio graph
+   * (see `connectDeckToGraph`) — plain playback never touches these. */
+  source: MediaElementAudioSourceNode | null;
+  gain: GainNode | null;
   objectUrl: string | null;
 }
 
 /**
- * Owns playback for the whole app: two <audio> elements ("decks") routed
- * through a shared Web Audio graph (deck gain -> EQ filter chain -> master
- * gain -> speakers), plus the in-memory queue state. Kept separate from
- * React so playback can't hiccup on a re-render, and so there is exactly
- * one pair of audio elements for the whole app (required for iOS
- * background audio + Media Session to behave consistently).
+ * Owns playback for the whole app: two <audio> elements ("decks"), plus the
+ * in-memory queue state. Kept separate from React so playback can't hiccup
+ * on a re-render, and so there is exactly one pair of audio elements for
+ * the whole app (required for iOS background audio + Media Session to
+ * behave consistently).
  *
- * The Web Audio graph (AudioContext, filters, gain nodes) is built lazily
- * on first real use (see `ensureGraph`) rather than in the constructor:
- * creating an AudioContext is harmless at any time, but browsers leave it
- * "suspended" until a user gesture resumes it, and building it lazily also
- * keeps this class safe to import in non-browser environments (tests)
- * where AudioContext doesn't exist at all.
+ * By default a deck just plays its <audio> element directly — no Web Audio
+ * involved. The Web Audio graph (AudioContext, EQ filter chain, deck gain
+ * -> master gain -> speakers) only gets built the first time the equalizer
+ * or crossfade is switched on (see `ensureAudioGraph`), because plain
+ * <audio> playback is what mobile browsers actually keep alive when the
+ * app is backgrounded; once an element is routed through an AudioContext,
+ * background playback depends on that context staying resumed, which
+ * Android/Chrome in particular can be aggressive about suspending. Building
+ * it lazily also keeps this class safe to import in non-browser
+ * environments (tests) where AudioContext doesn't exist at all.
  */
 export class PlayerEngine {
   private ctx: AudioContext | null = null;
@@ -82,6 +87,12 @@ export class PlayerEngine {
   private crossfadeDurationSeconds = 5;
   private crossfading = false;
   private crossfadeCleanupTimer: ReturnType<typeof setTimeout> | null = null;
+
+  /** Guards the document/window listeners in `installBackgroundResumeHandling`
+   * so they're attached exactly once for the engine's whole lifetime, even
+   * though the AudioContext itself gets torn down and rebuilt every time
+   * `recoverAudioGraph` runs. */
+  private resumeHandlersInstalled = false;
 
   private state: PlayerSnapshot = {
     currentTrackId: null,
@@ -117,23 +128,45 @@ export class PlayerEngine {
   onCrossfadeAdvance: ((trackId: string, queueIndex: number, fromTrackId: string | null) => void) | null = null;
 
   private get activeDeck(): Deck {
-    this.ensureGraph();
+    this.ensureDecks();
     return this.decks![this.activeDeckIndex];
   }
 
   private get inactiveDeck(): Deck {
-    this.ensureGraph();
+    this.ensureDecks();
     return this.decks![this.activeDeckIndex === 0 ? 1 : 0];
   }
 
-  /** Builds the AudioContext graph and the two decks, once. Safe to call
-   * repeatedly. */
-  private ensureGraph(): void {
+  /** Builds the two <audio> decks, once, WITHOUT touching Web Audio. This
+   * is deliberately the cheap, always-safe path: plain <audio> elements
+   * playing directly to the OS are what Android/Chrome and iOS/Safari
+   * actually keep alive in the background (via the Media Session api),
+   * so ordinary playback (no equalizer, no crossfade — the vast majority
+   * of listening) never goes anywhere near an AudioContext at all. */
+  private ensureDecks(): void {
+    if (this.decks) return;
+    if (typeof document === 'undefined') return;
+    this.decks = [this.buildDeckElement(), this.buildDeckElement()];
+  }
+
+  /** Builds the AudioContext + EQ/gain graph and routes both decks through
+   * it, once. Only called when the equalizer or crossfade is actually
+   * switched on (see `setEqualizerEnabled` / `setCrossfadeEnabled`) —
+   * both features fundamentally require Web Audio (per-band filters,
+   * blending two decks), and that comes at a real cost: mobile browsers
+   * (Android Chrome in particular) can suspend an AudioContext as soon as
+   * the app is backgrounded, in a way plain <audio> playback is not
+   * subject to. Keeping the graph opt-in means that cost is only paid by
+   * people who use those features, instead of by every listener. Safe to
+   * call repeatedly — no-ops once built. */
+  private ensureAudioGraph(): void {
     if (this.ctx) return;
     if (typeof window === 'undefined') return;
     const AudioContextCtor =
       window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!AudioContextCtor) return;
+
+    this.ensureDecks();
 
     const ctx = new AudioContextCtor();
     this.ctx = ctx;
@@ -157,57 +190,103 @@ export class PlayerEngine {
     const lastFilter = this.eqFilters[this.eqFilters.length - 1];
     lastFilter?.connect(masterGain);
 
-    const deck0 = this.buildDeck();
-    const deck1 = this.buildDeck();
-    this.decks = [deck0, deck1];
+    for (const deck of this.decks!) this.connectDeckToGraph(deck);
 
     // Re-apply whatever equalizer state was set before the graph existed
     // (e.g. restored from settings at app init, before any track played).
     this.applyBandGains(this.state.equalizer.enabled ? this.state.equalizer.bands : FLAT_BANDS);
 
+    // Recover (not just resume) if the browser suspends this exact
+    // context — see `recoverAudioGraph` for why a plain resume() isn't
+    // enough. Bound to this specific ctx instance and guarded against
+    // firing after a newer context has replaced it, so a stale listener
+    // from a since-closed context can't double-recover.
+    ctx.addEventListener('statechange', () => {
+      if (ctx !== this.ctx) return;
+      if (ctx.state === 'suspended' && this.state.isPlaying) this.recoverAudioGraph();
+    });
+
     this.installBackgroundResumeHandling();
+  }
+
+  /** A suspended AudioContext that gets `resume()`d after sitting idle in
+   * the background for a while doesn't reliably come back clean on mobile:
+   * Chrome in particular can leave the media-element decode pipeline out
+   * of sync with the context's clock, which is what produces the "stuck
+   * buffering" feeling and the audible pitch/speed glitch right after
+   * returning to the app — the context reports "running" again but the
+   * audio graph feeding it is catching up rather than playing normally.
+   *
+   * Tearing the context down and building a fresh one — reusing the same
+   * <audio> elements, which keep their `currentTime` the whole time this
+   * happens — is the reliable recovery: the new context starts with a
+   * clean pipeline instead of one that has to recover from a stall. This
+   * is only reachable once a graph exists at all (equalizer/crossfade on);
+   * plain playback never has a context to lose in the first place. */
+  private recoverAudioGraph(): void {
+    if (!this.ctx || !this.decks) return;
+    const wasPlaying = this.state.isPlaying;
+    this.cancelCrossfade();
+
+    const staleCtx = this.ctx;
+    this.ctx = null;
+    this.masterGain = null;
+    this.eqFilters = [];
+    for (const deck of this.decks) {
+      deck.source = null;
+      deck.gain = null;
+    }
+    void staleCtx.close().catch(() => {});
+
+    this.ensureAudioGraph();
+    if (wasPlaying) void this.play();
   }
 
   /** Routing playback through a Web Audio graph (required for the
    * equalizer and crossfade — a single <audio> element has no per-band
-   * filters and can't blend two tracks) has a real cost on iOS: the OS
+   * filters and can't blend two tracks) has a real cost on mobile: the OS
    * can suspend the AudioContext the moment the screen locks or the app
    * is backgrounded, which goes silent even though the underlying
    * <audio> element's own `paused`/`currentTime` keep advancing as if
-   * nothing happened. Worse, a suspended context does not resume itself
-   * — coming back to the app previously left the song looking like it
-   * was "playing" (transport UI, position ticking) while producing no
-   * sound at all until the user hit pause and play again by hand.
+   * nothing happened.
    *
    * This can't guarantee true uninterrupted lock-screen audio — that's
-   * ultimately a platform policy no page-level JS can override — but it
-   * closes the much more common failure mode: as soon as the tab/app is
-   * visible again, or on any interaction, the context is proactively
-   * resumed, so playback recovers on its own instead of silently
-   * "stopping" until a manual replay. */
+   * ultimately a platform policy no page-level JS can override — but
+   * reacting on every signal available (the context's own state change,
+   * coming back into view, regaining focus, and a periodic poll as a
+   * fallback) and *rebuilding* rather than merely resuming (see
+   * `recoverAudioGraph`) gives playback the best realistic chance of
+   * picking back up cleanly instead of staying silently stuck.
+   *
+   * Installed exactly once for the engine's lifetime (guarded by
+   * `resumeHandlersInstalled`) — the AudioContext itself gets replaced on
+   * every recovery, but these document/window listeners shouldn't be. */
   private installBackgroundResumeHandling(): void {
+    if (this.resumeHandlersInstalled) return;
     if (typeof document === 'undefined') return;
+    this.resumeHandlersInstalled = true;
 
-    const resumeIfNeeded = () => {
+    const recoverIfNeeded = () => {
       if (this.ctx && this.ctx.state === 'suspended' && this.state.isPlaying) {
-        void this.ctx.resume();
+        this.recoverAudioGraph();
       }
     };
 
-    document.addEventListener('visibilitychange', resumeIfNeeded);
+    document.addEventListener('visibilitychange', recoverIfNeeded);
     // Covers the bfcache-restore case (Safari can serve the page back from
     // its back-forward cache without a fresh visibilitychange firing).
-    window.addEventListener('pageshow', resumeIfNeeded);
+    window.addEventListener('pageshow', recoverIfNeeded);
+    window.addEventListener('focus', recoverIfNeeded);
 
     // Belt-and-suspenders: some WebKit versions suspend the context a beat
-    // after the visibilitychange event fires, so a single reactive resume
+    // after the visibilitychange event fires, so a single reactive check
     // can lose the race. Polling is cheap (a no-op when the context is
-    // already running) and means playback self-heals within ~2s of
-    // returning to the app even if the event-driven resume missed.
-    this.resumeWatchdog = setInterval(resumeIfNeeded, 2000);
+    // already running) and means playback self-heals within ~2s even if
+    // every event-driven check missed.
+    this.resumeWatchdog = setInterval(recoverIfNeeded, 2000);
   }
 
-  private buildDeck(): Deck {
+  private buildDeckElement(): Deck {
     const audio = new Audio();
     audio.preload = 'auto';
     // Same reasoning as before: keep the element in the DOM (invisible) so
@@ -215,30 +294,58 @@ export class PlayerEngine {
     // controls, rather than something it can drop once backgrounded.
     audio.setAttribute('playsinline', 'true');
     audio.style.display = 'none';
-    // Explicit, not left to the browser default: this is a "playback
-    // speed" control (0.5x-2x), not a DJ-style pitch-bend, so changing
-    // speed should never make the track sound like it's playing at the
-    // wrong pitch. Most engines already default this to true, but not
-    // consistently across WebKit versions — leaving it implicit is how a
-    // rate change can end up audibly shifting pitch on some devices.
-    (audio as HTMLAudioElement & { preservesPitch?: boolean; mozPreservesPitch?: boolean; webkitPreservesPitch?: boolean }).preservesPitch = true;
-    (audio as HTMLAudioElement & { mozPreservesPitch?: boolean }).mozPreservesPitch = true;
-    (audio as HTMLAudioElement & { webkitPreservesPitch?: boolean }).webkitPreservesPitch = true;
+    this.applyPreservesPitch(audio);
     if (typeof document !== 'undefined' && document.body) {
       document.body.appendChild(audio);
     }
+    // Plain-mode volume: no Web Audio graph exists yet, so the element's
+    // own `volume` is the only knob. `applyMasterGain` keeps this in sync
+    // going forward; this just seeds the correct starting value.
+    audio.volume = this.state.muted ? 0 : this.state.volume;
 
-    const source = this.ctx!.createMediaElementSource(audio);
+    const deck: Deck = { audio, source: null, gain: null, objectUrl: null };
+    this.bindDeckEvents(deck);
+    return deck;
+  }
+
+  /** Explicit, not left to the browser default: playback speed is a
+   * "speed" control (0.5x-2x), not a DJ-style pitch-bend, so changing it
+   * should never make the track sound like it's playing at the wrong
+   * pitch. Most engines default this to true, but not consistently across
+   * WebKit versions — and, importantly, calling `<audio>.load()` resets a
+   * media element back to its initial state, which can silently drop this
+   * back to the browser default. Every `.load()` call in this file is
+   * followed by a call to this, for exactly that reason — without it, the
+   * pitch-preservation setting made at deck creation only lasts until the
+   * first crossfade or stop() quietly reset it, which is what was
+   * actually causing the audible pitch shift. */
+  private applyPreservesPitch(audio: HTMLAudioElement): void {
+    (audio as HTMLAudioElement & { preservesPitch?: boolean }).preservesPitch = true;
+    (audio as HTMLAudioElement & { mozPreservesPitch?: boolean }).mozPreservesPitch = true;
+    (audio as HTMLAudioElement & { webkitPreservesPitch?: boolean }).webkitPreservesPitch = true;
+  }
+
+  /** Wires a deck's <audio> element into the Web Audio graph (EQ filters +
+   * master gain), if it isn't already. Once a media element has been
+   * captured by `createMediaElementSource` it can never go back to playing
+   * directly — that's a Web Audio API constraint, not a choice here — so
+   * from this point on this deck's output depends on the AudioContext
+   * staying alive. That's the trade a listener makes by turning on the
+   * equalizer or crossfade, not something plain playback ever pays. */
+  private connectDeckToGraph(deck: Deck): void {
+    if (deck.source) return;
+    const source = this.ctx!.createMediaElementSource(deck.audio);
     const gain = this.ctx!.createGain();
     gain.gain.value = 1;
     source.connect(gain);
     const firstFilter = this.eqFilters[0];
     if (firstFilter) gain.connect(firstFilter);
     else gain.connect(this.masterGain!);
-
-    const deck: Deck = { audio, source, gain, objectUrl: null };
-    this.bindDeckEvents(deck);
-    return deck;
+    deck.source = source;
+    deck.gain = gain;
+    // Volume moves to the graph now — the element itself should pass
+    // everything through at full scale.
+    deck.audio.volume = 1;
   }
 
   private deckIndex(deck: Deck): 0 | 1 {
@@ -322,7 +429,7 @@ export class PlayerEngine {
    * progress, since a direct load (tap a song, hit next/previous) should
    * take over immediately rather than blend. */
   async loadTrack(trackId: string, startPosition = 0, autoplay = true): Promise<void> {
-    this.ensureGraph();
+    this.ensureDecks();
     this.cancelCrossfade();
 
     const token = ++this.loadToken;
@@ -347,7 +454,7 @@ export class PlayerEngine {
     deck.audio.src = url;
     deck.audio.currentTime = startPosition;
     deck.audio.playbackRate = this.state.playbackRate;
-    if (this.ctx) {
+    if (this.ctx && deck.gain) {
       deck.gain.gain.cancelScheduledValues(this.ctx.currentTime);
       deck.gain.gain.setValueAtTime(1, this.ctx.currentTime);
     }
@@ -355,7 +462,7 @@ export class PlayerEngine {
 
     if (autoplay) {
       try {
-        await this.ctx!.resume();
+        if (this.ctx) await this.ctx.resume();
         await deck.audio.play();
       } catch {
         // Autoplay can be blocked (e.g. no prior user gesture) — leave
@@ -365,8 +472,8 @@ export class PlayerEngine {
   }
 
   play(): Promise<void> {
-    this.ensureGraph();
-    void this.ctx!.resume();
+    this.ensureDecks();
+    if (this.ctx) void this.ctx.resume();
     return this.activeDeck.audio.play().catch(() => undefined);
   }
 
@@ -405,15 +512,23 @@ export class PlayerEngine {
   }
 
   private applyMasterGain(value: number, instant = false): void {
-    if (!this.ctx || !this.masterGain) return;
-    const now = this.ctx.currentTime;
-    this.masterGain.gain.cancelScheduledValues(now);
-    if (instant) {
-      this.masterGain.gain.setValueAtTime(value, now);
+    if (this.ctx && this.masterGain) {
+      const now = this.ctx.currentTime;
+      this.masterGain.gain.cancelScheduledValues(now);
+      if (instant) {
+        this.masterGain.gain.setValueAtTime(value, now);
+      } else {
+        this.masterGain.gain.setValueAtTime(this.masterGain.gain.value, now);
+        this.masterGain.gain.linearRampToValueAtTime(value, now + GAIN_RAMP_SECONDS);
+      }
       return;
     }
-    this.masterGain.gain.setValueAtTime(this.masterGain.gain.value, now);
-    this.masterGain.gain.linearRampToValueAtTime(value, now + GAIN_RAMP_SECONDS);
+    // No Web Audio graph yet — plain playback, so volume is just the
+    // <audio> element's own property. Set on both decks so whichever one
+    // plays next already has the right level.
+    if (this.decks) {
+      for (const deck of this.decks) deck.audio.volume = value;
+    }
   }
 
   setPlaybackRate(rate: number): void {
@@ -446,6 +561,7 @@ export class PlayerEngine {
   // --- Equalizer -----------------------------------------------------
 
   setEqualizerEnabled(enabled: boolean): void {
+    if (enabled) this.ensureAudioGraph();
     this.applyBandGains(enabled ? this.state.equalizer.bands : FLAT_BANDS);
     this.patch({ equalizer: { ...this.state.equalizer, enabled } });
   }
@@ -453,7 +569,10 @@ export class PlayerEngine {
   /** Replaces all band gains at once (e.g. applying a preset). */
   setEqualizerBands(bands: number[], preset: string): void {
     const next = { ...this.state.equalizer, bands, preset };
-    if (next.enabled) this.applyBandGains(bands);
+    if (next.enabled) {
+      this.ensureAudioGraph();
+      this.applyBandGains(bands);
+    }
     this.patch({ equalizer: next });
   }
 
@@ -480,6 +599,7 @@ export class PlayerEngine {
 
   setCrossfadeEnabled(enabled: boolean): void {
     this.crossfadeEnabled = enabled;
+    if (enabled) this.ensureAudioGraph();
     this.patch({ crossfade: { ...this.state.crossfade, enabled } });
   }
 
@@ -527,8 +647,8 @@ export class PlayerEngine {
     toDeck.audio.currentTime = 0;
     toDeck.audio.playbackRate = this.state.playbackRate;
     const now0 = this.ctx.currentTime;
-    toDeck.gain.gain.cancelScheduledValues(now0);
-    toDeck.gain.gain.setValueAtTime(0, now0);
+    toDeck.gain!.gain.cancelScheduledValues(now0);
+    toDeck.gain!.gain.setValueAtTime(0, now0);
 
     try {
       await this.ctx.resume();
@@ -546,12 +666,12 @@ export class PlayerEngine {
 
     const dur = this.crossfadeDurationSeconds;
     const now = this.ctx.currentTime;
-    fromDeck.gain.gain.cancelScheduledValues(now);
-    fromDeck.gain.gain.setValueAtTime(fromDeck.gain.gain.value, now);
-    fromDeck.gain.gain.linearRampToValueAtTime(0, now + dur);
-    toDeck.gain.gain.cancelScheduledValues(now);
-    toDeck.gain.gain.setValueAtTime(0, now);
-    toDeck.gain.gain.linearRampToValueAtTime(1, now + dur);
+    fromDeck.gain!.gain.cancelScheduledValues(now);
+    fromDeck.gain!.gain.setValueAtTime(fromDeck.gain!.gain.value, now);
+    fromDeck.gain!.gain.linearRampToValueAtTime(0, now + dur);
+    toDeck.gain!.gain.cancelScheduledValues(now);
+    toDeck.gain!.gain.setValueAtTime(0, now);
+    toDeck.gain!.gain.linearRampToValueAtTime(1, now + dur);
 
     this.activeDeckIndex = this.deckIndex(toDeck);
     this.playCounted = false;
@@ -570,11 +690,12 @@ export class PlayerEngine {
       fromDeck.audio.currentTime = 0;
       fromDeck.audio.removeAttribute('src');
       fromDeck.audio.load();
+      this.applyPreservesPitch(fromDeck.audio);
       if (fromDeck.objectUrl) {
         URL.revokeObjectURL(fromDeck.objectUrl);
         fromDeck.objectUrl = null;
       }
-      fromDeck.gain.gain.setValueAtTime(1, this.ctx!.currentTime); // reset for its next use
+      fromDeck.gain!.gain.setValueAtTime(1, this.ctx!.currentTime); // reset for its next use
       this.crossfading = false;
       this.crossfadeCleanupTimer = null;
     }, dur * 1000 + 150);
@@ -593,8 +714,8 @@ export class PlayerEngine {
     this.crossfading = false;
     if (!this.decks || !this.ctx) return;
     for (const deck of this.decks) {
-      deck.gain.gain.cancelScheduledValues(this.ctx.currentTime);
-      deck.gain.gain.setValueAtTime(1, this.ctx.currentTime);
+      deck.gain!.gain.cancelScheduledValues(this.ctx.currentTime);
+      deck.gain!.gain.setValueAtTime(1, this.ctx.currentTime);
     }
     this.inactiveDeck.audio.pause();
   }
@@ -633,6 +754,7 @@ export class PlayerEngine {
         deck.audio.pause();
         deck.audio.removeAttribute('src');
         deck.audio.load();
+        this.applyPreservesPitch(deck.audio);
         if (deck.objectUrl) {
           URL.revokeObjectURL(deck.objectUrl);
           deck.objectUrl = null;
