@@ -710,15 +710,26 @@ export class PlayerEngine {
     this.patch({ crossfade: { ...this.state.crossfade, durationSeconds: clamped } });
   }
 
-  /** Whether it's safe to route a deck through Web Audio gain automation
-   * right now. Only relevant when the deck is already graph-connected
-   * (equalizer on) — `createMediaElementSource` capture is permanent, and
-   * an AudioContext that's backgrounded or already suspended can't be
-   * trusted to keep producing audible output. When unsafe, the plain,
-   * non-graph deck this normally guards is never reached in the first
-   * place (see `maybeStartCrossfade`); this only matters for the
-   * EQ-already-connected case, which falls back to letting the track
-   * finish out and advance via the normal `ended` path instead. */
+  /** Whether it's safe to *start* a crossfade transition right now.
+   * Two independent things can make it unsafe:
+   *  - the deck is already graph-connected (equalizer on) and the
+   *    AudioContext is backgrounded/suspended — Web Audio gain automation
+   *    on a suspended context can't be trusted to produce audible output;
+   *  - the page is hidden at all, regardless of Web Audio. Starting a
+   *    crossfade always means calling `.play()` on the *other* deck's
+   *    `<audio>` element — one that, unlike the deck already playing,
+   *    has no established playback session for this backgrounding cycle.
+   *    Mobile browsers generally only keep an already-playing element
+   *    going once the page is hidden; a fresh `.play()` on a different
+   *    element from a hidden page can silently produce no audible output
+   *    even though `currentTime` keeps advancing (nothing gates
+   *    `timeupdate` on actual audio routing) — the "countdown keeps
+   *    going, no sound" symptom. This applies whether or not Web Audio
+   *    is involved, so it's checked unconditionally in
+   *    `maybeStartCrossfade`, not just for the graph-connected case.
+   * When unsafe, the caller falls back to letting the current track
+   * finish out and advance via the normal `ended` path instead, exactly
+   * like non-crossfade playback already does in the background. */
   private crossfadeSafeToAttempt(): boolean {
     if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return false;
     if (this.ctx && this.ctx.state === 'suspended') return false;
@@ -729,13 +740,12 @@ export class PlayerEngine {
     if (!this.crossfadeEnabled || this.crossfadeDurationSeconds <= 0) return;
     if (this.crossfading) return;
     if (this.state.repeatMode === 'one') return; // looping the same track — let it restart cleanly instead
-    // Only the Web Audio gain-based blend (used when the equalizer has
-    // already captured this deck) can go silent if the AudioContext isn't
-    // trustworthy right now. The plain-volume blend used otherwise never
-    // touches the AudioContext, so it's safe to attempt even backgrounded
-    // — worst case a background timer is throttled and the fade is a bit
-    // abrupt, never silent.
-    if (deck.source && !this.crossfadeSafeToAttempt()) return;
+    // Starting a crossfade means playing a *second*, not-yet-playing
+    // <audio> element, which mobile browsers won't reliably do from a
+    // hidden page — regardless of whether Web Audio is involved (see
+    // `crossfadeSafeToAttempt`). Skip the transition and let the track
+    // finish out normally instead of risking a silent "next" track.
+    if (!this.crossfadeSafeToAttempt()) return;
     const { currentTime, duration } = deck.audio;
     if (!Number.isFinite(duration) || duration <= 0) return;
     const remaining = duration - currentTime;
