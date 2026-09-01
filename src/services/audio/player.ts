@@ -87,6 +87,11 @@ export class PlayerEngine {
   private crossfadeDurationSeconds = 5;
   private crossfading = false;
   private crossfadeCleanupTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Drives the plain <audio>.volume-based crossfade blend (used whenever
+   * the deck isn't already Web-Audio-connected — see `startCrossfade`).
+   * setInterval-based, not requestAnimationFrame, so it keeps ticking
+   * while the document is hidden. */
+  private volumeFadeHandle: ReturnType<typeof setInterval> | null = null;
 
   /** Guards the document/window listeners in `installBackgroundResumeHandling`
    * so they're attached exactly once for the engine's whole lifetime, even
@@ -224,7 +229,17 @@ export class PlayerEngine {
     const lastFilter = this.eqFilters[this.eqFilters.length - 1];
     lastFilter?.connect(masterGain);
 
-    for (const deck of this.decks!) this.connectDeckToGraph(deck);
+    // Deliberately NOT connecting either deck here. `createMediaElementSource`
+    // capture is permanent (a Web Audio API constraint, not a choice) — once
+    // a deck is routed through this graph, its output depends on the
+    // AudioContext staying resumed for good, with no way back to the plain,
+    // background-reliable <audio> path. Building the graph (this method) is
+    // cheap and side-effect-free for decks, so callers connect only the
+    // deck(s) they actually need right now: `setEqualizerEnabled` connects
+    // both immediately (EQ has to filter continuously), while crossfade
+    // connects a deck only at the moment a transition actually begins (see
+    // `startCrossfade`) — see that method's comment for why this is the fix
+    // for crossfade silencing background playback.
 
     // Re-apply whatever equalizer state was set before the graph existed
     // (e.g. restored from settings at app init, before any track played).
@@ -259,6 +274,13 @@ export class PlayerEngine {
    * plain playback never has a context to lose in the first place. */
   private recoverAudioGraph(): void {
     if (!this.ctx || !this.decks) return;
+    // If neither deck is actually routed through this context (e.g.
+    // crossfade is enabled but no transition has happened yet this
+    // session), there's nothing for a suspended context to be blocking —
+    // both decks are still playing natively. Skip the rebuild (and the
+    // `play()` retry below) entirely rather than doing pointless work,
+    // or worse, disturbing a deck that was never at risk.
+    if (!this.decks.some((deck) => deck.source)) return;
 
     const now = Date.now();
     if (now - this.lastRecoveryAttempt < PlayerEngine.RECOVERY_COOLDOWN_MS) return;
@@ -280,6 +302,14 @@ export class PlayerEngine {
     void staleCtx.close().catch(() => {});
 
     this.ensureAudioGraph();
+    // Only the equalizer needs a deck reconnected proactively here — it
+    // filters continuously, not just at a transition. Any in-flight
+    // crossfade was just aborted by `cancelCrossfade()` above, and a
+    // crossfade that hasn't started yet will connect the deck(s) it needs
+    // itself, right when it actually begins (see `startCrossfade`).
+    if (this.state.equalizer.enabled) {
+      for (const deck of this.decks) this.connectDeckToGraph(deck);
+    }
     if (wasPlaying) void this.play();
   }
 
@@ -576,13 +606,18 @@ export class PlayerEngine {
         this.masterGain.gain.setValueAtTime(this.masterGain.gain.value, now);
         this.masterGain.gain.linearRampToValueAtTime(value, now + GAIN_RAMP_SECONDS);
       }
-      return;
     }
-    // No Web Audio graph yet — plain playback, so volume is just the
-    // <audio> element's own property. Set on both decks so whichever one
-    // plays next already has the right level.
+    // A graph existing doesn't mean every deck is routed through it —
+    // crossfade only connects a deck at the moment a transition begins
+    // (see `startCrossfade`), so a deck that hasn't been connected yet
+    // still takes its volume directly on the <audio> element, same as
+    // plain playback. (Once connected, `connectDeckToGraph` pins the
+    // element's own volume to 1 and the master gain node takes over, so
+    // this is a no-op for those decks.)
     if (this.decks) {
-      for (const deck of this.decks) deck.audio.volume = value;
+      for (const deck of this.decks) {
+        if (!deck.source) deck.audio.volume = value;
+      }
     }
   }
 
@@ -616,7 +651,12 @@ export class PlayerEngine {
   // --- Equalizer -----------------------------------------------------
 
   setEqualizerEnabled(enabled: boolean): void {
-    if (enabled) this.ensureAudioGraph();
+    if (enabled) {
+      this.ensureAudioGraph();
+      // Unlike crossfade, EQ has to filter continuously, so both decks
+      // need to be connected up front, not just at a transition.
+      if (this.decks) for (const deck of this.decks) this.connectDeckToGraph(deck);
+    }
     this.applyBandGains(enabled ? this.state.equalizer.bands : FLAT_BANDS);
     this.patch({ equalizer: { ...this.state.equalizer, enabled } });
   }
@@ -626,6 +666,7 @@ export class PlayerEngine {
     const next = { ...this.state.equalizer, bands, preset };
     if (next.enabled) {
       this.ensureAudioGraph();
+      if (this.decks) for (const deck of this.decks) this.connectDeckToGraph(deck);
       this.applyBandGains(bands);
     }
     this.patch({ equalizer: next });
@@ -654,7 +695,12 @@ export class PlayerEngine {
 
   setCrossfadeEnabled(enabled: boolean): void {
     this.crossfadeEnabled = enabled;
-    if (enabled) this.ensureAudioGraph();
+    // No `ensureAudioGraph()` call here anymore: crossfade no longer needs
+    // the Web Audio graph for its own sake (see `startCrossfade`). If the
+    // equalizer is also on, the graph already exists and both decks are
+    // already connected via `setEqualizerEnabled`; if not, plain <audio>
+    // volume automation handles the blend and never touches an
+    // AudioContext at all.
     this.patch({ crossfade: { ...this.state.crossfade, enabled } });
   }
 
@@ -664,10 +710,32 @@ export class PlayerEngine {
     this.patch({ crossfade: { ...this.state.crossfade, durationSeconds: clamped } });
   }
 
+  /** Whether it's safe to route a deck through Web Audio gain automation
+   * right now. Only relevant when the deck is already graph-connected
+   * (equalizer on) — `createMediaElementSource` capture is permanent, and
+   * an AudioContext that's backgrounded or already suspended can't be
+   * trusted to keep producing audible output. When unsafe, the plain,
+   * non-graph deck this normally guards is never reached in the first
+   * place (see `maybeStartCrossfade`); this only matters for the
+   * EQ-already-connected case, which falls back to letting the track
+   * finish out and advance via the normal `ended` path instead. */
+  private crossfadeSafeToAttempt(): boolean {
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return false;
+    if (this.ctx && this.ctx.state === 'suspended') return false;
+    return true;
+  }
+
   private maybeStartCrossfade(deck: Deck): void {
     if (!this.crossfadeEnabled || this.crossfadeDurationSeconds <= 0) return;
     if (this.crossfading) return;
     if (this.state.repeatMode === 'one') return; // looping the same track — let it restart cleanly instead
+    // Only the Web Audio gain-based blend (used when the equalizer has
+    // already captured this deck) can go silent if the AudioContext isn't
+    // trustworthy right now. The plain-volume blend used otherwise never
+    // touches the AudioContext, so it's safe to attempt even backgrounded
+    // — worst case a background timer is throttled and the fade is a bit
+    // abrupt, never silent.
+    if (deck.source && !this.crossfadeSafeToAttempt()) return;
     const { currentTime, duration } = deck.audio;
     if (!Number.isFinite(duration) || duration <= 0) return;
     const remaining = duration - currentTime;
@@ -679,13 +747,22 @@ export class PlayerEngine {
   }
 
   private async startCrossfade(nextTrackId: string, nextQueueIndex: number): Promise<void> {
-    if (this.crossfading || !this.ctx || !this.decks) return;
+    if (this.crossfading || !this.decks) return;
     this.crossfading = true;
 
     const fromDeckIndex = this.activeDeckIndex;
     const fromDeck = this.decks[fromDeckIndex];
     const fromTrackId = this.state.currentTrackId;
     const toDeck = this.decks[fromDeckIndex === 0 ? 1 : 0];
+
+    // Only true when the equalizer has already routed this deck through
+    // the Web Audio graph — crossfade itself never connects a deck to it.
+    // That's the actual fix for backgrounded playback going silent: the
+    // currently playing deck stays on the plain, native <audio> path
+    // (background-reliable, just like ordinary non-crossfade playback)
+    // instead of being permanently captured into an AudioContext the
+    // moment crossfade is merely turned on.
+    const useGraph = !!fromDeck.source;
 
     const url = await getAudioObjectUrl(nextTrackId);
     if (!url || !this.crossfading) {
@@ -701,12 +778,17 @@ export class PlayerEngine {
     toDeck.audio.src = url;
     toDeck.audio.currentTime = 0;
     toDeck.audio.playbackRate = this.state.playbackRate;
-    const now0 = this.ctx.currentTime;
-    toDeck.gain!.gain.cancelScheduledValues(now0);
-    toDeck.gain!.gain.setValueAtTime(0, now0);
+
+    if (useGraph && this.ctx && toDeck.gain) {
+      const now0 = this.ctx.currentTime;
+      toDeck.gain.gain.cancelScheduledValues(now0);
+      toDeck.gain.gain.setValueAtTime(0, now0);
+    } else {
+      toDeck.audio.volume = 0;
+    }
 
     try {
-      await this.ctx.resume();
+      if (useGraph && this.ctx) await this.ctx.resume();
       await toDeck.audio.play();
     } catch {
       this.crossfading = false;
@@ -720,13 +802,26 @@ export class PlayerEngine {
     }
 
     const dur = this.crossfadeDurationSeconds;
-    const now = this.ctx.currentTime;
-    fromDeck.gain!.gain.cancelScheduledValues(now);
-    fromDeck.gain!.gain.setValueAtTime(fromDeck.gain!.gain.value, now);
-    fromDeck.gain!.gain.linearRampToValueAtTime(0, now + dur);
-    toDeck.gain!.gain.cancelScheduledValues(now);
-    toDeck.gain!.gain.setValueAtTime(0, now);
-    toDeck.gain!.gain.linearRampToValueAtTime(1, now + dur);
+
+    if (useGraph && this.ctx && fromDeck.gain && toDeck.gain) {
+      const now = this.ctx.currentTime;
+      fromDeck.gain.gain.cancelScheduledValues(now);
+      fromDeck.gain.gain.setValueAtTime(fromDeck.gain.gain.value, now);
+      fromDeck.gain.gain.linearRampToValueAtTime(0, now + dur);
+      toDeck.gain.gain.cancelScheduledValues(now);
+      toDeck.gain.gain.setValueAtTime(0, now);
+      toDeck.gain.gain.linearRampToValueAtTime(1, now + dur);
+    } else {
+      // Plain <audio>.volume fade, driven by setInterval rather than
+      // requestAnimationFrame specifically because rAF callbacks are
+      // paused by the browser while the document is hidden — a
+      // backgrounded fade would simply never progress. setInterval still
+      // fires (if throttled) in the background, so the worst case is a
+      // less-smooth fade, never a stuck one. Continuity of *sound* here
+      // never depends on this timer: both decks are already playing at
+      // this point, this loop only ever adjusts their relative volume.
+      this.runVolumeFade(fromDeck, toDeck, dur);
+    }
 
     this.activeDeckIndex = this.deckIndex(toDeck);
     this.playCounted = false;
@@ -750,10 +845,50 @@ export class PlayerEngine {
         URL.revokeObjectURL(fromDeck.objectUrl);
         fromDeck.objectUrl = null;
       }
-      fromDeck.gain!.gain.setValueAtTime(1, this.ctx!.currentTime); // reset for its next use
+      if (useGraph && this.ctx && fromDeck.gain) {
+        fromDeck.gain.gain.setValueAtTime(1, this.ctx.currentTime); // reset for its next use
+      } else {
+        fromDeck.audio.volume = this.state.muted ? 0 : this.state.volume;
+      }
       this.crossfading = false;
       this.crossfadeCleanupTimer = null;
     }, dur * 1000 + 150);
+  }
+
+  /** Runs the plain (non-Web-Audio) crossfade blend: ramps `fromDeck`'s
+   * volume down to 0 and `toDeck`'s up to the live target volume over
+   * `durationSeconds`, recomputing both from elapsed wall-clock time on
+   * every tick (rather than fixed increments) so a delayed/throttled tick
+   * jumps straight to the correct value instead of dragging the fade out.
+   * Reads `this.state.volume`/`muted` fresh each tick so a volume change
+   * mid-fade is respected instead of being overwritten by a stale target. */
+  private runVolumeFade(fromDeck: Deck, toDeck: Deck, durationSeconds: number): void {
+    if (this.volumeFadeHandle !== null) {
+      clearInterval(this.volumeFadeHandle);
+      this.volumeFadeHandle = null;
+    }
+    const start = Date.now();
+    const TICK_MS = 100;
+    const tick = () => {
+      if (!this.crossfading) {
+        if (this.volumeFadeHandle !== null) {
+          clearInterval(this.volumeFadeHandle);
+          this.volumeFadeHandle = null;
+        }
+        return;
+      }
+      const elapsed = (Date.now() - start) / 1000;
+      const t = durationSeconds > 0 ? Math.min(1, elapsed / durationSeconds) : 1;
+      const target = this.state.muted ? 0 : this.state.volume;
+      fromDeck.audio.volume = Math.max(0, Math.min(1, target * (1 - t)));
+      toDeck.audio.volume = Math.max(0, Math.min(1, target * t));
+      if (t >= 1 && this.volumeFadeHandle !== null) {
+        clearInterval(this.volumeFadeHandle);
+        this.volumeFadeHandle = null;
+      }
+    };
+    tick(); // set t=0 values immediately rather than waiting for the first interval tick
+    this.volumeFadeHandle = setInterval(tick, TICK_MS);
   }
 
   /** Aborts any crossfade in progress (or about to start) and silences /
@@ -765,12 +900,21 @@ export class PlayerEngine {
       clearTimeout(this.crossfadeCleanupTimer);
       this.crossfadeCleanupTimer = null;
     }
+    if (this.volumeFadeHandle !== null) {
+      clearInterval(this.volumeFadeHandle);
+      this.volumeFadeHandle = null;
+    }
     if (!this.crossfading) return;
     this.crossfading = false;
-    if (!this.decks || !this.ctx) return;
+    if (!this.decks) return;
+    const target = this.state.muted ? 0 : this.state.volume;
     for (const deck of this.decks) {
-      deck.gain!.gain.cancelScheduledValues(this.ctx.currentTime);
-      deck.gain!.gain.setValueAtTime(1, this.ctx.currentTime);
+      if (deck.gain && this.ctx) {
+        deck.gain.gain.cancelScheduledValues(this.ctx.currentTime);
+        deck.gain.gain.setValueAtTime(1, this.ctx.currentTime);
+      } else if (!deck.source) {
+        deck.audio.volume = target;
+      }
     }
     this.inactiveDeck.audio.pause();
   }
