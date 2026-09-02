@@ -1,5 +1,6 @@
 import type { RepeatMode } from '@/types/models';
 import { getAudioObjectUrl } from '@/services/storage/audioBlobStore';
+import { getTrack } from '@/services/storage/library';
 import { generateShuffleOrder } from './shuffle';
 import { EQ_BANDS, FLAT_BANDS } from './equalizer';
 
@@ -538,7 +539,13 @@ export class PlayerEngine {
     this.playCounted = false;
     this.patch({ isLoading: true, error: null, currentTrackId: trackId, position: startPosition });
 
-    const url = await getAudioObjectUrl(trackId);
+    // Look up the track's canonical MIME type so we can correct a stored
+    // Blob whose own `.type` came back blank (see getAudioObjectUrl) —
+    // without this, valid audio can fail to play with a false "format not
+    // supported" error purely because of a missing Content-Type.
+    const track = await getTrack(trackId);
+    if (token !== this.loadToken) return;
+    const url = await getAudioObjectUrl(trackId, track?.mimeType);
     if (token !== this.loadToken) return; // a newer load superseded this one
 
     const deck = this.activeDeck;
@@ -823,7 +830,9 @@ export class PlayerEngine {
     // moment crossfade is merely turned on.
     const useGraph = !!fromDeck.source;
 
-    const url = await getAudioObjectUrl(nextTrackId);
+    const track = await getTrack(nextTrackId);
+    if (!this.crossfading) return; // cancelled while awaiting the track record
+    const url = await getAudioObjectUrl(nextTrackId, track?.mimeType);
     if (!url || !this.crossfading) {
       // File missing, or something (seek/skip/pause) cancelled the
       // crossfade while we were awaiting the blob — let the current track

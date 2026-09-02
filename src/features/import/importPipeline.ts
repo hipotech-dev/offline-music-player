@@ -117,7 +117,15 @@ async function importSingleFile(file: File, options: ImportOptions, progress: Im
   const metadata = await extractMetadata(file);
   const id = makeId();
 
-  await saveAudioBlob(id, file);
+  // `file.type` is sometimes blank (iOS Files hands back an empty type for
+  // audio picked from some third-party providers — see validate.ts), so
+  // `guessMimeType` falls back to the file extension. Persist that
+  // corrected type on the actual stored bytes, not just the track record:
+  // getAudioObjectUrl also re-applies it defensively at playback time, but
+  // fixing it here means a freshly imported file never depends on that
+  // fallback in the first place.
+  const audioBlob = file.type === mimeType ? file : new Blob([file], { type: mimeType });
+  await saveAudioBlob(id, audioBlob);
 
   let artworkId: string | null = null;
   if (metadata.picture) {

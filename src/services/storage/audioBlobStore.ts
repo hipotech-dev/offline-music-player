@@ -61,11 +61,26 @@ export async function getAudioBlob(id: string): Promise<Blob | undefined> {
 }
 
 /** Returns an object URL for playback. Caller is responsible for revoking it
- * when no longer needed (the player service manages this lifecycle). */
-export async function getAudioObjectUrl(id: string): Promise<string | undefined> {
+ * when no longer needed (the player service manages this lifecycle).
+ *
+ * `mimeType`, when given, is the track's canonical MIME type as detected at
+ * import time (see importPipeline's `guessMimeType`) and is used to
+ * re-wrap the retrieved bytes if the stored Blob's own `.type` doesn't
+ * match. This matters because a Blob's `.type` isn't always trustworthy by
+ * the time it comes back out of storage: iOS Files sometimes hands the
+ * *original* File a blank `type` for files picked from third-party
+ * providers, and a File read back from OPFS via `getFileHandle` has no
+ * filename extension to sniff a type from at all, so it comes back with
+ * `type: ''` regardless of what was written. WebKit's <audio> element
+ * relies on that MIME type (rather than sniffing the bytes) to pick a
+ * demuxer, so a blob: URL with a blank type reliably fails to play even
+ * when the underlying audio is perfectly valid — surfacing as "this song's
+ * format isn't supported" for a format that actually is. */
+export async function getAudioObjectUrl(id: string, mimeType?: string): Promise<string | undefined> {
   const blob = await getAudioBlob(id);
   if (!blob) return undefined;
-  return URL.createObjectURL(blob);
+  const typedBlob = mimeType && blob.type !== mimeType ? new Blob([blob], { type: mimeType }) : blob;
+  return URL.createObjectURL(typedBlob);
 }
 
 export async function deleteAudioBlob(id: string): Promise<void> {
