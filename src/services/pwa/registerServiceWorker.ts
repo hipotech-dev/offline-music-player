@@ -59,7 +59,34 @@ export function registerServiceWorker(onUpdateAvailable: () => void): void {
 export function applyServiceWorkerUpdate(): void {
   if (!('serviceWorker' in navigator)) return;
   navigator.serviceWorker.getRegistration().then((registration) => {
-    registration?.waiting?.postMessage({ type: 'SKIP_WAITING' });
-    window.location.reload();
+    const waiting = registration?.waiting;
+    if (!waiting) {
+      // Nothing actually waiting to activate — a plain reload is safe.
+      window.location.reload();
+      return;
+    }
+
+    // Reload only once the new worker has actually taken control, not
+    // immediately after asking it to. skipWaiting() -> activate() ->
+    // clients.claim() is asynchronous, so reloading right away risks the
+    // navigation landing in the gap between generations: `activate`
+    // deletes the previous cache as soon as it runs, and if the reload's
+    // index.html ends up paired with hashed JS/CSS filenames from a cache
+    // that's already gone (and no longer exist on the server after a
+    // fresh deploy), those asset requests 404 and the app never mounts —
+    // a blank/dark screen with nothing to recover to except reinstalling.
+    let reloaded = false;
+    const reloadOnce = () => {
+      if (reloaded) return;
+      reloaded = true;
+      navigator.serviceWorker.removeEventListener('controllerchange', reloadOnce);
+      window.location.reload();
+    };
+    navigator.serviceWorker.addEventListener('controllerchange', reloadOnce);
+    // Safety net in case `controllerchange` doesn't fire for some reason —
+    // don't leave the person stuck on the toast forever, just don't race it.
+    setTimeout(reloadOnce, 3000);
+
+    waiting.postMessage({ type: 'SKIP_WAITING' });
   });
 }
