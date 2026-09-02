@@ -22,6 +22,14 @@ function concatBytes(...parts: Uint8Array[]): Uint8Array {
 function ascii(s: string): Uint8Array {
   return new Uint8Array([...s].map((c) => c.charCodeAt(0)));
 }
+/** TS 5.7+ types a plain `Uint8Array` return annotation as
+ * `Uint8Array<ArrayBufferLike>`, which `File`'s `BlobPart` (which wants
+ * `ArrayBufferView<ArrayBuffer>`) rejects even though the buffer is a
+ * concrete ArrayBuffer at runtime. Route every fixture through here
+ * instead of calling `new File([bytes], ...)` directly. */
+function toFile(bytes: Uint8Array, name: string, type: string): File {
+  return new File([bytes as unknown as ArrayBuffer], name, { type });
+}
 
 // ---- MP4 fixture helpers ----
 function box(type: string, payload: Uint8Array): Uint8Array {
@@ -53,7 +61,7 @@ describe('parseMp4Tags', () => {
     const meta = box('meta', concatBytes(new Uint8Array(4), ilst)); // fullbox version/flags header
     const moov = box('moov', box('udta', meta));
     const fileBytes = concatBytes(box('ftyp', ascii('M4A mp42isom')), moov, box('mdat', new Uint8Array(1000)));
-    const file = new File([fileBytes], 'test.m4a', { type: 'audio/mp4' });
+    const file = toFile(fileBytes, 'test.m4a', 'audio/mp4');
 
     const tags = await parseMp4Tags(file);
     expect(tags.title).toBe('Test Title');
@@ -69,7 +77,7 @@ describe('parseMp4Tags', () => {
     const ilst = box('ilst', concatBytes(textAtom('\u00a9nam', 'Track2'), trkn));
     const meta = box('meta', ilst); // non-conformant: no version/flags header
     const moov = box('moov', box('udta', meta));
-    const file = new File([concatBytes(moov, new Uint8Array(100))], 'test2.m4a', { type: 'audio/mp4' });
+    const file = toFile(concatBytes(moov, new Uint8Array(100)), 'test2.m4a', 'audio/mp4');
 
     const tags = await parseMp4Tags(file);
     expect(tags.title).toBe('Track2');
@@ -77,7 +85,7 @@ describe('parseMp4Tags', () => {
   });
 
   it('returns no tags for a file with no moov/udta/meta/ilst chain', async () => {
-    const file = new File([new Uint8Array(64)], 'plain.m4a', { type: 'audio/mp4' });
+    const file = toFile(new Uint8Array(64), 'plain.m4a', 'audio/mp4');
     const tags = await parseMp4Tags(file);
     expect(tags.title).toBeUndefined();
     expect(tags.picture).toBeUndefined();
@@ -121,7 +129,7 @@ describe('parseFlacTags', () => {
     const vc = flacBlock(4, false, vorbisCommentBlock('vendor', ['TITLE=FLAC Title', 'ARTIST=FLAC Artist', 'TRACKNUMBER=3']));
     const pic = flacBlock(6, true, flacPictureBlock());
     const fileBytes = concatBytes(ascii('fLaC'), streamInfo, vc, pic, new Uint8Array(500));
-    const file = new File([fileBytes], 'test.flac', { type: 'audio/flac' });
+    const file = toFile(fileBytes, 'test.flac', 'audio/flac');
 
     const tags = await parseFlacTags(file);
     expect(tags.title).toBe('FLAC Title');
@@ -131,7 +139,7 @@ describe('parseFlacTags', () => {
   });
 
   it('returns no tags for a file without the fLaC magic', async () => {
-    const file = new File([new Uint8Array(64)], 'not-flac.flac', { type: 'audio/flac' });
+    const file = toFile(new Uint8Array(64), 'not-flac.flac', 'audio/flac');
     const tags = await parseFlacTags(file);
     expect(tags.title).toBeUndefined();
   });
@@ -171,7 +179,7 @@ describe('parseOggTags', () => {
       vorbisCommentBlock('vendor', ['TITLE=Ogg Title', 'ARTIST=Ogg Artist']),
     );
     const fileBytes = concatBytes(oggPage(1, 0, 0x02, [identPacket]), oggPage(1, 1, 0x00, [commentPacket]));
-    const file = new File([fileBytes], 'test.ogg', { type: 'audio/ogg' });
+    const file = toFile(fileBytes, 'test.ogg', 'audio/ogg');
 
     const tags = await parseOggTags(file);
     expect(tags.title).toBe('Ogg Title');
@@ -182,7 +190,7 @@ describe('parseOggTags', () => {
     const identPacket = concatBytes(ascii('OpusHead'), new Uint8Array(11));
     const commentPacket = concatBytes(ascii('OpusTags'), vorbisCommentBlock('vendor', ['TITLE=Opus Title']));
     const fileBytes = concatBytes(oggPage(2, 0, 0x02, [identPacket]), oggPage(2, 1, 0x00, [commentPacket]));
-    const file = new File([fileBytes], 'test.opus', { type: 'audio/opus' });
+    const file = toFile(fileBytes, 'test.opus', 'audio/opus');
 
     const tags = await parseOggTags(file);
     expect(tags.title).toBe('Opus Title');
