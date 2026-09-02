@@ -1,4 +1,7 @@
 import { parseId3v2 } from './id3';
+import { parseMp4Tags } from './mp4';
+import { parseFlacTags } from './flac';
+import { parseOggTags } from './ogg';
 
 export interface ExtractedMetadata {
   title: string;
@@ -25,12 +28,25 @@ function parseFromFilename(fileName: string): { title: string; trackNumber: numb
   return { title: withoutExt.trim() || fileName, trackNumber: null };
 }
 
-function isMp3(file: File): boolean {
-  return (
-    file.type === 'audio/mpeg' ||
-    file.type === 'audio/mp3' ||
-    /\.mp3$/i.test(file.name)
-  );
+type Container = 'mp3' | 'mp4' | 'flac' | 'ogg' | 'unknown';
+
+/** Extension is checked first because it's the more reliable signal across
+ * platforms — iOS Files in particular sometimes hands back an empty or
+ * generic MIME type for files picked from third-party providers (see
+ * features/import/validate.ts), so `file.type` alone isn't trustworthy. */
+function detectContainer(file: File): Container {
+  const name = file.name.toLowerCase();
+  if (/\.mp3$/.test(name)) return 'mp3';
+  if (/\.(m4a|m4b|m4p|mp4|aac)$/.test(name)) return 'mp4';
+  if (/\.flac$/.test(name)) return 'flac';
+  if (/\.(ogg|oga|opus)$/.test(name)) return 'ogg';
+
+  const type = file.type.toLowerCase();
+  if (type === 'audio/mpeg' || type === 'audio/mp3') return 'mp3';
+  if (type === 'audio/mp4' || type === 'audio/x-m4a' || type === 'audio/aac') return 'mp4';
+  if (type === 'audio/flac' || type === 'audio/x-flac') return 'flac';
+  if (type === 'audio/ogg' || type === 'audio/opus' || type === 'application/ogg') return 'ogg';
+  return 'unknown';
 }
 
 export async function extractMetadata(file: File): Promise<ExtractedMetadata> {
@@ -48,20 +64,46 @@ export async function extractMetadata(file: File): Promise<ExtractedMetadata> {
     source: 'filename',
   };
 
-  if (!isMp3(file)) {
-    // M4A/AAC, FLAC, WAV, OGG tag parsing is out of scope for this minimal,
-    // dependency-free extractor (see README "Known limitations"). Playback
-    // and everything else still works fully offline — only the fields that
-    // would come from embedded tags fall back to the filename.
-    return base;
-  }
+  const container = detectContainer(file);
 
   try {
-    // ID3v2 lives at the start of the file — a small slice is enough for
-    // the tag header + typical frame sizes, so we don't need to read the
-    // whole (possibly 10+ MB) file just to get metadata.
-    const headSlice = await file.slice(0, 1024 * 1024).arrayBuffer();
-    const tags = parseId3v2(headSlice);
+    let tags: {
+      title?: string;
+      artist?: string;
+      album?: string;
+      albumArtist?: string;
+      genre?: string;
+      year?: number;
+      trackNumber?: number;
+      discNumber?: number;
+      picture?: { mimeType: string; data: Uint8Array };
+    };
+
+    switch (container) {
+      case 'mp3': {
+        // ID3v2 lives at the start of the file — a small slice is enough
+        // for the tag header + typical frame sizes, so we don't need to
+        // read the whole (possibly 10+ MB) file just to get metadata.
+        const headSlice = await file.slice(0, 1024 * 1024).arrayBuffer();
+        tags = parseId3v2(headSlice);
+        break;
+      }
+      case 'mp4':
+        tags = await parseMp4Tags(file);
+        break;
+      case 'flac':
+        tags = await parseFlacTags(file);
+        break;
+      case 'ogg':
+        tags = await parseOggTags(file);
+        break;
+      default:
+        // Raw/unwrapped formats (e.g. plain WAV, unwrapped ADTS .aac) don't
+        // carry a tag format this reader supports. Playback is unaffected
+        // — only the fields that would come from embedded tags fall back
+        // to the filename.
+        return base;
+    }
 
     return {
       title: tags.title || base.title,

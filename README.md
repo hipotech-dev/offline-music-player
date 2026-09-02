@@ -171,11 +171,14 @@ rather than pretending otherwise:
   doesn't guarantee this the way it might on desktop, and can decline the
   request. The app never claims otherwise \u2014 see the storage note in
   Settings.
-- **Embedded metadata parsing** is implemented for MP3 (ID3v2) only, to
-  keep the app dependency-free and the import fast. M4A/AAC, FLAC, WAV,
-  and OGG files still import and play perfectly \u2014 their title just falls
-  back to a cleaned-up version of the filename unless you edit it manually
-  (Song menu \u2192 Edit Song Info). This is a scope choice, not a bug.
+- **Embedded metadata parsing** covers MP3 (ID3v2), M4A/MP4/AAC (iTunes
+  \"ilst\" atoms), FLAC (Vorbis comments + PICTURE block), and Ogg
+  Vorbis/Opus (Vorbis comments, including cover art via
+  `METADATA_BLOCK_PICTURE`) \u2014 title, artist, album, album artist,
+  genre, year, track/disc number, and embedded cover art all render for
+  these formats. Plain WAV and raw (unwrapped) `.aac` streams don't carry
+  a tag format this reader supports, so those still fall back to a
+  cleaned-up filename unless edited manually (Song menu \u2192 Edit Song Info).
 - **Codec support** depends entirely on the browser, not this app. If a
   format won't play, the app tells you clearly rather than pretending to
   support something WebKit doesn't.
