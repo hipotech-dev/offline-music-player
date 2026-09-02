@@ -4,7 +4,8 @@ import { useLibraryStore } from '@/stores/libraryStore';
 import { useToast } from './Toast';
 import { TrackRow } from './TrackRow';
 import { AddMusicButton } from './AddMusicButton';
-import { SearchIcon, CloseIcon } from './icons';
+import { SearchBar } from './SearchBar';
+import { CloseIcon } from './icons';
 import { pluralize } from '@/utils/format';
 import './ActionSheet.css';
 import './PickTracksSheet.css';
@@ -78,21 +79,19 @@ export function PickTracksSheet({ open, playlistId, existingTrackIds, onClose }:
       >
         <div className="action-sheet__handle" aria-hidden="true" />
         <div className="pick-tracks-sheet__header">
-          <p className="action-sheet__title font-display">Add Songs</p>
+          <div className="pick-tracks-sheet__heading">
+            <p className="action-sheet__title font-display">Add Songs</p>
+            {selected.size > 0 && (
+              <p className="pick-tracks-sheet__count text-secondary">{pluralize(selected.size, 'song')} selected</p>
+            )}
+          </div>
           <button className="pick-tracks-sheet__close" onClick={handleClose} aria-label="Close">
             <CloseIcon size={18} />
           </button>
         </div>
 
         <div className="pick-tracks-sheet__search">
-          <SearchIcon size={16} className="text-tertiary" />
-          <input
-            autoFocus
-            className="pick-tracks-sheet__search-input"
-            placeholder="Search your library..."
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
+          <SearchBar value={query} onChange={setQuery} placeholder="Search your library..." autoFocus />
         </div>
 
         <div className="pick-tracks-sheet__list scroll-area">
