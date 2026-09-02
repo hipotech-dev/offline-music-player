@@ -34,10 +34,31 @@ export function VirtualList<T>({
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
-    const observer = new ResizeObserver(() => setViewportHeight(el.clientHeight));
+    const measure = () => setViewportHeight(el.clientHeight);
+    const observer = new ResizeObserver(measure);
     observer.observe(el);
-    setViewportHeight(el.clientHeight);
-    return () => observer.disconnect();
+    measure();
+
+    // Same resume-from-background gap as useViewportHeight: iOS WebKit can
+    // leave a ResizeObserver silent after a backgrounded PWA is resumed,
+    // even if the container's real height changed while it was away. That
+    // leaves `viewportHeight` stuck at a stale value, which under-renders
+    // the list (only as many rows as the old, smaller height allowed) with
+    // blank space below where the rest of the viewport actually is. Force
+    // a re-measure on the events that bracket a resume.
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') measure();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('pageshow', measure);
+    window.addEventListener('focus', measure);
+
+    return () => {
+      observer.disconnect();
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('pageshow', measure);
+      window.removeEventListener('focus', measure);
+    };
   }, []);
 
   const handleScroll = (e: UIEvent<HTMLDivElement>) => {
