@@ -18,6 +18,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   playCountThresholdRatio: 0.5,
   equalizer: { enabled: false, preset: 'flat', bands: FLAT_BANDS },
   crossfade: { enabled: false, durationSeconds: 5 },
+  lastBackupExportedAt: null,
 };
 
 export async function getSettings(): Promise<AppSettings> {

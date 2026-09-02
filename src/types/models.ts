@@ -117,6 +117,10 @@ export interface AppSettings {
   playCountThresholdRatio: number;
   equalizer: EqualizerSettings;
   crossfade: CrossfadeSettings;
+  /** Epoch ms of the last successful "Export Library Backup", or null if
+   * one has never been taken. Drives the periodic backup reminder — see
+   * main.tsx. Not touched by anything except a successful export. */
+  lastBackupExportedAt: number | null;
 }
 
 export interface PlaybackState {

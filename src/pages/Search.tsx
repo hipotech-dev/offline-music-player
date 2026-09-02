@@ -33,7 +33,7 @@ export function Search() {
       )}
 
       {hasQuery && results.playlists.length > 0 && (
-        <section className="section">
+        <section className="section search-page__playlists-section">
           <div className="section-heading">
             <h2 className="section-title font-display">Playlists</h2>
           </div>
@@ -50,7 +50,7 @@ export function Search() {
           <div className="section-heading">
             <h2 className="section-title font-display">Songs</h2>
           </div>
-          <TrackList tracks={results.tracks} showArtist showAlbum virtualize={false} />
+          <TrackList tracks={results.tracks} showArtist showAlbum />
         </section>
       )}
     </div>

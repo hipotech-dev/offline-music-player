@@ -1,5 +1,15 @@
+.search-page {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
 .search-page__bar {
   padding: 0 var(--space-4) var(--space-4);
+}
+
+.search-page__playlists-section {
+  flex-shrink: 0;
 }
 
 .search-page__playlists {
@@ -7,4 +17,11 @@
   gap: var(--space-4);
   overflow-x: auto;
   padding: 0 var(--space-4) var(--space-2);
+}
+
+.search-page__tracks {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
 }

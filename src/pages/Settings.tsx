@@ -59,6 +59,7 @@ export function Settings() {
   const handleExport = async () => {
     const backup = await exportLibraryBackup();
     downloadBackupFile(backup);
+    await updateSettings({ lastBackupExportedAt: Date.now() });
     showToast('Backup downloaded', { variant: 'success' });
   };
 
