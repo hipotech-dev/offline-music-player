@@ -34,10 +34,24 @@
   border-color: color-mix(in srgb, var(--danger) 40%, var(--border));
 }
 
+.toast__buttons {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-shrink: 0;
+}
+
 .toast__action {
   color: var(--accent);
   font-weight: 600;
   white-space: nowrap;
+}
+
+.toast__dismiss {
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1;
+  padding: var(--space-1);
 }
 
 @keyframes toast-in {

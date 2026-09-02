@@ -28,10 +28,15 @@ function Bootstrap() {
     })();
 
     registerServiceWorker(() => {
-      showToast('An update is ready.', {
+      // Persistent: this is a low-urgency, non-destructive prompt, but
+      // auto-hiding it after a few seconds means someone who glances away
+      // loses the one chance to apply the update without interrupting
+      // playback later. It stays until they tap Refresh or dismiss it.
+      showToast('A new version is available.', {
         variant: 'default',
         actionLabel: 'Refresh',
         onAction: applyServiceWorkerUpdate,
+        persistent: true,
       });
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
