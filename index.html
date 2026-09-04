@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1" />
+    <title>Offline Music</title>
+    <meta name="description" content="A world-class offline-first music player. Your music. Your device. No internet required." />
+    <meta name="theme-color" content="#0B0B0D" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#FAFAFA" media="(prefers-color-scheme: light)" />
+
+    <!-- iOS Home Screen / standalone PWA support -->
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Music" />
+    <link rel="apple-touch-icon" href="/icons/icon-192-maskable.png" />
+    <link rel="mask-icon" href="/icons/mask-icon.svg" color="#0B0B0D" />
+
+    <link rel="icon" type="image/png" sizes="32x32" href="/icons/icon-32.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+
+    <!-- Prevent iOS from auto-detecting phone numbers/dates in track titles as links -->
+    <meta name="format-detection" content="telephone=no,date=no,address=no,email=no" />
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

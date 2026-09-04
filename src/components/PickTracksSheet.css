@@ -1,0 +1,116 @@
+/* Sized against the visible viewport, not a bare 80vh. `--app-height`
+ * (see useViewportHeight) already tracks the real, keyboard-aware
+ * visible area — the same signal `.dialog-scrim` uses to size itself.
+ * Plain `vh` is measured against the *layout* viewport, which mobile
+ * browsers don't shrink when the on-screen keyboard opens, so a sheet
+ * sized in `vh` kept claiming its old (too-tall) height, overflowed
+ * `.dialog-scrim`, and got dragged upward by the browser's own
+ * scroll-focused-input-into-view behavior — taking the header and
+ * search bar with it. Capping height to what actually fits inside the
+ * scrim means the sheet never overflows it, so that drag never
+ * triggers and the header/search stay pinned in place.
+ * `overflow: hidden` (overriding `.action-sheet`'s own overflow-y:auto)
+ * makes sure the *sheet itself* never becomes a second, competing
+ * scroll container either — only `.pick-tracks-sheet__list` scrolls. */
+.pick-tracks-sheet {
+  display: flex;
+  flex-direction: column;
+  height: min(80vh, 640px, calc(var(--app-height, 100vh) - var(--space-5) * 2 - var(--safe-bottom)));
+  max-height: none;
+  overflow: hidden;
+}
+
+.pick-tracks-sheet__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: 0 var(--space-2) var(--space-2);
+  flex-shrink: 0;
+}
+
+.pick-tracks-sheet__heading {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.pick-tracks-sheet__count {
+  font-size: 13px;
+}
+
+.pick-tracks-sheet__close {
+  width: 32px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-secondary);
+  border-radius: 50%;
+  background: var(--surface);
+  flex-shrink: 0;
+}
+
+.pick-tracks-sheet__search {
+  flex-shrink: 0;
+  margin: 0 var(--space-1) var(--space-3);
+}
+
+.pick-tracks-sheet__search .search-bar {
+  background: var(--surface);
+  transition: box-shadow var(--duration-fast) var(--ease-standard);
+}
+
+.pick-tracks-sheet__search .search-bar:focus-within {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+.pick-tracks-sheet__list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.pick-tracks-sheet__list .track-row {
+  border-bottom: 1px solid var(--border);
+}
+
+.pick-tracks-sheet__list .track-row:last-child {
+  border-bottom: none;
+}
+
+.pick-tracks-sheet__list .track-row:active {
+  background: var(--surface-hover);
+}
+
+.pick-tracks-sheet__empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  text-align: center;
+  padding: var(--space-6) var(--space-4);
+}
+
+.pick-tracks-sheet__empty .add-music-button {
+  margin-top: var(--space-2);
+}
+
+.pick-tracks-sheet__confirm {
+  flex-shrink: 0;
+  margin-top: var(--space-3);
+  width: 100%;
+  padding: var(--space-3);
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+  font-size: 15px;
+  min-height: 48px;
+}

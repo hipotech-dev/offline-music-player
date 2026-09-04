@@ -1,0 +1,100 @@
+.horizontal-scroller {
+  display: flex;
+  gap: var(--space-4);
+  overflow-x: auto;
+  padding: var(--space-1) var(--space-4) var(--space-2);
+  scroll-snap-type: x proximity;
+}
+
+.horizontal-scroller::-webkit-scrollbar {
+  display: none;
+}
+
+.media-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: 132px;
+  flex-shrink: 0;
+  scroll-snap-align: start;
+}
+
+.media-card__art {
+  width: 132px;
+  height: 132px;
+}
+
+.media-card--round .media-card__art {
+  border-radius: 50%;
+}
+
+.media-card__art--artist {
+  width: 132px;
+  height: 132px;
+  border-radius: 50%;
+  background: var(--surface-raised);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-tertiary);
+}
+
+.media-card__title {
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  /* Cards are plain <button>s for tracks (unlike the <Link> album/playlist
+     cards), so text alignment isn't inherited from anywhere — set it
+     explicitly rather than relying on a browser default. */
+  text-align: left;
+}
+
+/* Track cards are buttons, not links — reset the parts a plain <button>
+   doesn't give us for free so it matches AlbumCard/PlaylistCard exactly. */
+.media-card--track {
+  text-align: left;
+  cursor: pointer;
+}
+
+.media-card__art-wrap {
+  position: relative;
+}
+
+.media-card__now-playing {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.45);
+  border-radius: var(--radius-md);
+}
+
+.media-card__title--active {
+  color: var(--accent);
+}
+
+.media-card__subtitle {
+  font-size: 12.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Grid layout used on full Albums/Artists/Playlists pages */
+.media-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: var(--space-4) var(--space-3);
+  padding: var(--space-2) var(--space-4) var(--space-6);
+}
+
+.media-grid .media-card {
+  width: 100%;
+}
+
+.media-grid .media-card__art {
+  width: 100%;
+}

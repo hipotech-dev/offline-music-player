@@ -1,0 +1,36 @@
+.playlists__new-button {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: white;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.playlists__new-form {
+  display: flex;
+  gap: var(--space-2);
+  padding: 0 var(--space-4) var(--space-4);
+}
+
+.playlists__new-input {
+  flex: 1;
+  background: var(--surface-raised);
+  border-radius: var(--radius-md);
+  padding: var(--space-3);
+  font-size: 15px;
+}
+
+.playlists__new-confirm {
+  padding: var(--space-3) var(--space-4);
+  background: var(--accent);
+  color: white;
+  border-radius: var(--radius-md);
+  font-weight: 600;
+}
+
+.playlists__new-confirm:disabled {
+  opacity: 0.4;
+}
