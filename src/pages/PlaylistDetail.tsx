@@ -120,7 +120,11 @@ export function PlaylistDetail() {
           <h1 className="detail-header__title font-display">{playlist.name}</h1>
         )}
         <p className="text-tertiary">
+<<<<<<< HEAD
           {pluralize(playlistTracks.length, 'song')} · {formatDuration(totalDuration)}
+=======
+          {pluralize(playlistTracks.length, 'song')} \u00b7 {formatDuration(totalDuration)}
+>>>>>>> e742c66095d16b7eb555c11e2231a3de1773584d
         </p>
         <div className="detail-header__actions">
           <button className="pill-button" onClick={() => void playQueue(ids, 0)} disabled={ids.length === 0}>

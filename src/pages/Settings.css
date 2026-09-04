@@ -232,6 +232,7 @@
   background: var(--accent);
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
 }
+<<<<<<< HEAD
 
 .settings-signature {
   margin: var(--space-4) var(--space-4) var(--space-2);
@@ -252,3 +253,5 @@
   font-size: 11.5px;
   color: var(--accent);
 }
+=======
+>>>>>>> e742c66095d16b7eb555c11e2231a3de1773584d

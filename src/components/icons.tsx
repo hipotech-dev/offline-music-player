@@ -295,6 +295,7 @@ export const CrossfadeIcon = (p: IconProps) => (
     <path d="M3 16c3 0 4.5-8 7.5-8s4.5 8 7.5 8" />
   </svg>
 );
+<<<<<<< HEAD
 
 // Three connected nodes — the cross-platform "share" glyph. Deliberately not
 // the box-with-up-arrow shape (that's UploadIcon/AddMusicIcon's territory,
@@ -330,3 +331,5 @@ export const SaveIcon = (p: IconProps) => (
     <path d="M8 3v5h7V3M8 21v-6.5a.5.5 0 0 1 .5-.5h7a.5.5 0 0 1 .5.5V21" />
   </svg>
 );
+=======
+>>>>>>> e742c66095d16b7eb555c11e2231a3de1773584d

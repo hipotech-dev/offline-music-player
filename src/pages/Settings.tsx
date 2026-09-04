@@ -166,7 +166,11 @@ export function Settings() {
 
       <Section title="Storage">
         <div className="settings-storage-summary text-secondary">
+<<<<<<< HEAD
           {pluralize(tracks.length, 'song')} · {pluralize(albums.length, 'album')} ·{' '}
+=======
+          {pluralize(tracks.length, 'song')} \u00b7 {pluralize(albums.length, 'album')} \u00b7{' '}
+>>>>>>> e742c66095d16b7eb555c11e2231a3de1773584d
           {pluralize(playlists.length, 'playlist')}
         </div>
         <StorageIndicator />
@@ -202,7 +206,11 @@ export function Settings() {
           />
         </div>
         <p className="settings-note text-tertiary">
+<<<<<<< HEAD
           A library backup saves your playlists, favorites, play history, and settings — not the audio files
+=======
+          A library backup saves your playlists, favorites, play history, and settings \u2014 not the audio files
+>>>>>>> e742c66095d16b7eb555c11e2231a3de1773584d
           themselves. Your songs stay under your control in Files.
         </p>
         <button className="settings-action-button settings-action-button--danger" onClick={() => setConfirmClear(true)}>
@@ -236,6 +244,7 @@ export function Settings() {
           <span className="text-secondary">1.0.0</span>
         </Row>
         <p className="settings-note text-tertiary">
+<<<<<<< HEAD
           A fully offline music player &mdash; import your own audio files and enjoy gapless playback, playlists,
           favorites, an equalizer with crossfade, backup &amp; restore, and one-tap sharing of song art and
           details. Your music, metadata, and listening history stay on this device; nothing is uploaded, tracked,
@@ -252,6 +261,15 @@ export function Settings() {
             hipoalexander@yahoo.com
           </a>
         </div>
+=======
+          Your music, metadata, and listening history stay on this device. Nothing is uploaded, tracked, or shared
+          with anyone. This app works fully offline once installed and your songs are imported.
+        </p>
+        <p className="settings-note text-tertiary">
+          Some browser limitations apply on iOS \u2014 see the README that came with this app for details on
+          storage persistence and background playback.
+        </p>
+>>>>>>> e742c66095d16b7eb555c11e2231a3de1773584d
       </Section>
 
       <ConfirmDialog

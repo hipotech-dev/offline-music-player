@@ -8,13 +8,19 @@ import { ActionSheet, type ActionSheetItem } from './ActionSheet';
 import { AddToPlaylistSheet } from './AddToPlaylistSheet';
 import { EditMetadataDialog } from './EditMetadataDialog';
 import { ConfirmDialog } from './ConfirmDialog';
+<<<<<<< HEAD
 import { ShareSheet } from './ShareSheet';
+=======
+>>>>>>> e742c66095d16b7eb555c11e2231a3de1773584d
 import {
   PlayIcon,
   NextIcon,
   QueueIcon,
   PlaylistIcon,
+<<<<<<< HEAD
   ShareIcon,
+=======
+>>>>>>> e742c66095d16b7eb555c11e2231a3de1773584d
   HeartIcon,
   AlbumIcon,
   ArtistIcon,
@@ -49,7 +55,10 @@ export function TrackActionsMenu({ track, onClose, queueTrackIds }: TrackActions
   const [addToPlaylistOpen, setAddToPlaylistOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
+<<<<<<< HEAD
   const [shareOpen, setShareOpen] = useState(false);
+=======
+>>>>>>> e742c66095d16b7eb555c11e2231a3de1773584d
 
   // The ActionSheet's onSelect handlers open a sub-dialog (Edit Song Info,
   // Add to Playlist) *and then* the sheet calls onClose(), which the parent
@@ -95,7 +104,10 @@ export function TrackActionsMenu({ track, onClose, queueTrackIds }: TrackActions
       icon: <HeartIcon size={18} filled={activeTrack.favorite} />,
       onSelect: () => void toggleFavorite(activeTrack.id),
     },
+<<<<<<< HEAD
     { key: 'share', label: 'Share', icon: <ShareIcon size={18} />, onSelect: () => setShareOpen(true) },
+=======
+>>>>>>> e742c66095d16b7eb555c11e2231a3de1773584d
     ...(album
       ? [
           {
@@ -141,7 +153,10 @@ export function TrackActionsMenu({ track, onClose, queueTrackIds }: TrackActions
         onClose={() => setAddToPlaylistOpen(false)}
       />
       {editOpen && <EditMetadataDialog track={activeTrack} onClose={() => setEditOpen(false)} />}
+<<<<<<< HEAD
       <ShareSheet tracks={shareOpen ? [activeTrack] : null} onClose={() => setShareOpen(false)} />
+=======
+>>>>>>> e742c66095d16b7eb555c11e2231a3de1773584d
       <ConfirmDialog
         open={confirmRemove}
         title="Remove from library?"

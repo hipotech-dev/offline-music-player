@@ -50,7 +50,11 @@ export function ArtistDetail() {
         </div>
         <h1 className="detail-header__title font-display">{artist.name}</h1>
         <p className="text-tertiary">
+<<<<<<< HEAD
           {pluralize(artistAlbums.length, 'album')} · {pluralize(artistTracks.length, 'song')}
+=======
+          {pluralize(artistAlbums.length, 'album')} \u00b7 {pluralize(artistTracks.length, 'song')}
+>>>>>>> e742c66095d16b7eb555c11e2231a3de1773584d
         </p>
         <div className="detail-header__actions">
           <button className="pill-button" onClick={() => void playQueue(ids, 0)}>
