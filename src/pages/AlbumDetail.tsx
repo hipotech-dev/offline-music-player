@@ -53,11 +53,7 @@ export function AlbumDetail() {
           {album.artist} {album.year ? `\u00b7 ${album.year}` : ''}
         </p>
         <p className="text-tertiary">
-<<<<<<< HEAD
           {pluralize(albumTracks.length, 'song')} · {formatDuration(totalDuration)}
-=======
-          {pluralize(albumTracks.length, 'song')} \u00b7 {formatDuration(totalDuration)}
->>>>>>> e742c66095d16b7eb555c11e2231a3de1773584d
         </p>
         <div className="detail-header__actions">
           <button className="pill-button" onClick={() => void playQueue(ids, 0)}>

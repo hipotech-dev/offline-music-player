@@ -13,10 +13,7 @@ turn on Airplane Mode and keep listening.
 ## Contents
 
 - [How it works](#how-it-works)
-<<<<<<< HEAD
 - [Sharing a song](#sharing-a-song)
-=======
->>>>>>> e742c66095d16b7eb555c11e2231a3de1773584d
 - [Running locally](#running-locally)
 - [Building for production](#building-for-production)
 - [Deploying](#deploying)
@@ -46,7 +43,6 @@ path \u2014 no web app can. The only supported workflow is picking files
 explicitly, which is also the most privacy-respecting one: nothing leaves
 your device unless you explicitly export a backup file yourself.
 
-<<<<<<< HEAD
 ## Sharing a song
 
 Tap **Share** from a song's action menu, the multi-select toolbar (long-press
@@ -66,8 +62,6 @@ signed with a HIPO Entertainment Co Ltd ownership footer. From there you can:
 On browsers without the Web Share API, "Share to Apps" automatically falls
 back to saving the image(s) instead.
 
-=======
->>>>>>> e742c66095d16b7eb555c11e2231a3de1773584d
 ## Running locally
 
 Requirements: Node.js 18+ and npm.

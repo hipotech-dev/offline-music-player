@@ -6,10 +6,7 @@ import { SleepTimerSheet } from './SleepTimerSheet';
 import { EqualizerSheet } from './EqualizerSheet';
 import { ActionSheet } from './ActionSheet';
 import { AddToPlaylistSheet } from './AddToPlaylistSheet';
-<<<<<<< HEAD
 import { ShareSheet } from './ShareSheet';
-=======
->>>>>>> e742c66095d16b7eb555c11e2231a3de1773584d
 import {
   ChevronDownIcon,
   EqualizerIcon,
@@ -18,17 +15,11 @@ import {
   PauseIcon,
   PlayIcon,
   PreviousIcon,
-<<<<<<< HEAD
   PlaylistIcon,
   QueueIcon,
   RepeatIcon,
   RepeatOneIcon,
   ShareIcon,
-=======
-  QueueIcon,
-  RepeatIcon,
-  RepeatOneIcon,
->>>>>>> e742c66095d16b7eb555c11e2231a3de1773584d
   ShuffleIcon,
   SpeedIcon,
   TimerIcon,
@@ -72,11 +63,8 @@ export function NowPlaying({ open, onClose }: NowPlayingProps) {
   const [speedOpen, setSpeedOpen] = useState(false);
   const [eqOpen, setEqOpen] = useState(false);
   const [addToPlaylistOpen, setAddToPlaylistOpen] = useState(false);
-<<<<<<< HEAD
   const [moreOpen, setMoreOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
-=======
->>>>>>> e742c66095d16b7eb555c11e2231a3de1773584d
   const [scrubValue, setScrubValue] = useState<number | null>(null);
   const [ambientColor, setAmbientColor] = useState<string | null>(null);
 
@@ -138,11 +126,7 @@ export function NowPlaying({ open, onClose }: NowPlayingProps) {
           <p className="now-playing__eyebrow text-secondary">Playing from Library</p>
           <button
             className="now-playing__collapse"
-<<<<<<< HEAD
             onClick={() => setMoreOpen(true)}
-=======
-            onClick={() => setAddToPlaylistOpen(true)}
->>>>>>> e742c66095d16b7eb555c11e2231a3de1773584d
             aria-label="More options"
           >
             <MoreIcon size={20} />
@@ -275,7 +259,6 @@ export function NowPlaying({ open, onClose }: NowPlayingProps) {
         trackIds={[currentTrack.id]}
         onClose={() => setAddToPlaylistOpen(false)}
       />
-<<<<<<< HEAD
       <ShareSheet tracks={shareOpen ? [currentTrack] : null} onClose={() => setShareOpen(false)} />
       <ActionSheet
         open={moreOpen}
@@ -292,8 +275,6 @@ export function NowPlaying({ open, onClose }: NowPlayingProps) {
         ]}
         onClose={() => setMoreOpen(false)}
       />
-=======
->>>>>>> e742c66095d16b7eb555c11e2231a3de1773584d
       <ActionSheet
         open={speedOpen}
         title="Playback Speed"

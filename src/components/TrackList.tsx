@@ -5,10 +5,7 @@ import { TrackActionsMenu } from './TrackActionsMenu';
 import { AddToPlaylistSheet } from './AddToPlaylistSheet';
 import { ConfirmDialog } from './ConfirmDialog';
 import { SelectionToolbar } from './SelectionToolbar';
-<<<<<<< HEAD
 import { ShareSheet } from './ShareSheet';
-=======
->>>>>>> e742c66095d16b7eb555c11e2231a3de1773584d
 import { useToast } from './Toast';
 import { usePlayerStore } from '@/stores/playerStore';
 import { useLibraryStore } from '@/stores/libraryStore';
@@ -54,10 +51,7 @@ export function TrackList({
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [bulkAddOpen, setBulkAddOpen] = useState(false);
   const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
-<<<<<<< HEAD
   const [shareTracks, setShareTracks] = useState<Track[] | null>(null);
-=======
->>>>>>> e742c66095d16b7eb555c11e2231a3de1773584d
 
   if (tracks.length === 0 && emptyState) return <>{emptyState}</>;
 
@@ -110,10 +104,7 @@ export function TrackList({
       onSelectAll={() => setSelectedIds(allSelected ? new Set() : new Set(tracks.map((t) => t.id)))}
       onCancel={exitSelectionMode}
       onAddToPlaylist={() => setBulkAddOpen(true)}
-<<<<<<< HEAD
       onShare={() => setShareTracks(tracks.filter((t) => selectedIds.has(t.id)))}
-=======
->>>>>>> e742c66095d16b7eb555c11e2231a3de1773584d
       onDelete={() => setConfirmBulkDelete(true)}
     />
   ) : null;
@@ -150,7 +141,6 @@ export function TrackList({
           exitSelectionMode();
         }}
       />
-<<<<<<< HEAD
       <ShareSheet
         tracks={shareTracks}
         onClose={() => {
@@ -158,8 +148,6 @@ export function TrackList({
           exitSelectionMode();
         }}
       />
-=======
->>>>>>> e742c66095d16b7eb555c11e2231a3de1773584d
       <ConfirmDialog
         open={confirmBulkDelete}
         title={`Remove ${pluralize(selectedIds.size, 'song')} from library?`}

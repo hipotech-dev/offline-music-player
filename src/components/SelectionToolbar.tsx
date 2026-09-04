@@ -1,8 +1,4 @@
-<<<<<<< HEAD
 import { CheckIcon, CloseIcon, PlaylistIcon, ShareIcon, TrashIcon } from './icons';
-=======
-import { CheckIcon, CloseIcon, PlaylistIcon, TrashIcon } from './icons';
->>>>>>> e742c66095d16b7eb555c11e2231a3de1773584d
 import './SelectionToolbar.css';
 
 interface SelectionToolbarProps {
@@ -12,10 +8,7 @@ interface SelectionToolbarProps {
   onSelectAll: () => void;
   onCancel: () => void;
   onAddToPlaylist: () => void;
-<<<<<<< HEAD
   onShare: () => void;
-=======
->>>>>>> e742c66095d16b7eb555c11e2231a3de1773584d
   onDelete: () => void;
 }
 
@@ -26,10 +19,7 @@ export function SelectionToolbar({
   onSelectAll,
   onCancel,
   onAddToPlaylist,
-<<<<<<< HEAD
   onShare,
-=======
->>>>>>> e742c66095d16b7eb555c11e2231a3de1773584d
   onDelete,
 }: SelectionToolbarProps) {
   return (
@@ -52,13 +42,10 @@ export function SelectionToolbar({
           <PlaylistIcon size={17} />
           Add to Playlist
         </button>
-<<<<<<< HEAD
         <button className="selection-toolbar__action" onClick={onShare} disabled={selectedCount === 0}>
           <ShareIcon size={17} />
           Share
         </button>
-=======
->>>>>>> e742c66095d16b7eb555c11e2231a3de1773584d
         <button
           className="selection-toolbar__action selection-toolbar__action--destructive"
           onClick={onDelete}
