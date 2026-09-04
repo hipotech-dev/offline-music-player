@@ -7,6 +7,7 @@ import {
   revokeShareCards,
   shareCards,
   saveCards,
+  saveTrackAudio,
   buildShareText,
   SHARE_BRAND_NAME,
   SHARE_BRAND_CONTACT,
@@ -76,7 +77,7 @@ export function ShareSheet({ tracks, onClose }: ShareSheetProps) {
 
   const count = tracks.length;
   const heading = count === 1 ? tracks[0].title || tracks[0].fileName : `${pluralize(count, 'Song')}`;
-  const subheading = count === 1 ? tracks[0].artist || 'Unknown Artist' : 'Art, details & credits included';
+  const subheading = count === 1 ? tracks[0].artist || 'Unknown Artist' : 'Song files, art & details included';
 
   const handleShare = async () => {
     if (busy || status !== 'ready') return;
@@ -91,7 +92,8 @@ export function ShareSheet({ tracks, onClose }: ShareSheetProps) {
         // open so they can pick a different action instead of losing it.
       } else {
         saveCards(cards);
-        showToast('Your device can\u2019t share directly \u2014 saved image(s) instead', { variant: 'default' });
+        await saveTrackAudio(tracks);
+        showToast('Your device can\u2019t share directly \u2014 saved song(s) and image(s) instead', { variant: 'default' });
         onClose();
       }
     } catch {
@@ -101,11 +103,19 @@ export function ShareSheet({ tracks, onClose }: ShareSheetProps) {
     }
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
     if (busy || status !== 'ready') return;
-    saveCards(cards);
-    showToast(`Saved ${pluralize(cards.length, 'image')} to your device`, { variant: 'success' });
-    onClose();
+    setBusy(true);
+    try {
+      saveCards(cards);
+      await saveTrackAudio(tracks);
+      showToast(`Saved ${pluralize(count, 'song')} and ${pluralize(cards.length, 'image')} to your device`, {
+        variant: 'success',
+      });
+      onClose();
+    } finally {
+      setBusy(false);
+    }
   };
 
   const handleCopyDetails = async () => {
@@ -152,7 +162,7 @@ export function ShareSheet({ tracks, onClose }: ShareSheetProps) {
 
         <p className="share-sheet__note text-tertiary">
           <BadgeCheckIcon size={14} />
-          Includes artwork, song details, and the {SHARE_BRAND_NAME} ownership signature
+          Sends the song file itself, plus artwork, details, and the {SHARE_BRAND_NAME} signature
         </p>
 
         <div className="action-sheet__items">
@@ -170,7 +180,7 @@ export function ShareSheet({ tracks, onClose }: ShareSheetProps) {
             <span className="action-sheet__icon">
               <SaveIcon size={18} />
             </span>
-            Save {pluralize(count, 'Image')} to Device
+            Save {pluralize(count, 'Song')} to Device
           </button>
           <button className="action-sheet__item" onClick={handleCopyDetails} disabled={busy}>
             <span className="action-sheet__icon">

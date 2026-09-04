@@ -10,12 +10,18 @@
  * person explicitly takes.
  */
 import { getArtworkFullUrl } from '@/services/storage/artworkStore';
+import { getAudioBlob } from '@/services/storage/audioBlobStore';
 import { gradientForSeed, initialForSeed } from '@/utils/placeholderArt';
 import { formatDuration } from '@/utils/format';
 import type { Track } from '@/types/models';
 
 const CARD_WIDTH = 1080;
-const CARD_HEIGHT = 1350;
+// Tall enough to fit art + title + details panel + footer signature without
+// any of those sections overlapping (see the layout math below — the
+// footer is anchored to the details panel's bottom edge, not a fixed
+// offset from this constant, but this still needs to be big enough that
+// the anchored footer never runs off the bottom edge of the canvas).
+const CARD_HEIGHT = 1460;
 
 /** Ownership / attribution shown on every generated card — keep these two
  * in sync with whatever the business wants printed on shared artwork. */
@@ -208,24 +214,27 @@ export async function renderTrackShareCard(track: Track): Promise<ShareCard> {
     fitText(ctx, value, cx, cyValue, colW - 88, 30, 20, '600', family, 'left');
   });
 
-  // Footer — ownership signature.
-  const footerY = CARD_HEIGHT - 118;
+  // Footer — ownership signature. Anchored below the details panel's own
+  // bottom edge (rather than a fixed offset from CARD_HEIGHT) so the two
+  // can never overlap even if the layout above this point changes.
+  const footerGap = 54;
+  const dividerY = panelY + panelH + footerGap;
   ctx.strokeStyle = 'rgba(255,255,255,0.18)';
   ctx.lineWidth = 1.5;
   ctx.beginPath();
-  ctx.moveTo(panelX, footerY - 26);
-  ctx.lineTo(CARD_WIDTH - panelX, footerY - 26);
+  ctx.moveTo(panelX, dividerY);
+  ctx.lineTo(CARD_WIDTH - panelX, dividerY);
   ctx.stroke();
 
   ctx.textAlign = 'center';
   ctx.fillStyle = 'rgba(255,255,255,0.95)';
-  ctx.font = `700 26px ${family}`;
-  ctx.fillText(`© ${new Date().getFullYear()} ${SHARE_BRAND_NAME}`, textX, footerY + 8);
+  ctx.font = `700 24px ${family}`;
+  ctx.fillText(`© ${new Date().getFullYear()} ${SHARE_BRAND_NAME}`, textX, dividerY + 38);
 
   ctx.fillStyle = 'rgba(255,255,255,0.65)';
-  ctx.font = `500 20px ${family}`;
-  ctx.fillText(SHARE_BRAND_TAGLINE, textX, footerY + 38);
-  ctx.fillText(SHARE_BRAND_CONTACT, textX, footerY + 66);
+  ctx.font = `500 18px ${family}`;
+  ctx.fillText(SHARE_BRAND_TAGLINE, textX, dividerY + 66);
+  ctx.fillText(SHARE_BRAND_CONTACT, textX, dividerY + 90);
 
   const blob = await new Promise<Blob>((resolve, reject) => {
     canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Failed to render card'))), 'image/png', 0.95);
@@ -265,13 +274,51 @@ function filesFromCards(cards: ShareCard[]): File[] {
   return cards.map((c) => new File([c.blob], c.fileName, { type: 'image/png' }));
 }
 
+function sanitizeAudioFileName(track: Track): string {
+  // Prefer the track's own file name (it already has the right extension
+  // for its actual codec); fall back to a generated name from the
+  // sanitized title if that's ever missing.
+  if (track.fileName) return track.fileName;
+  const ext = track.mimeType?.split('/')[1] || 'audio';
+  return `${sanitizeFileName(track.artist ? `${track.artist} - ${track.title}` : track.title)}.${ext}`;
+}
+
+/** Reads each track's original audio bytes back out of on-device storage
+ * and wraps them as a `File`, so the *song itself* — not just its cover
+ * art card — can be attached to a share or a save-to-device action. Skips
+ * (rather than throws on) any track whose audio can't be read, since one
+ * missing file in a multi-select share shouldn't block the rest. */
+export async function getShareAudioFiles(tracks: Track[]): Promise<File[]> {
+  const files: File[] = [];
+  for (const track of tracks) {
+    try {
+      const blob = await getAudioBlob(track.id);
+      if (!blob) continue;
+      const typedBlob = track.mimeType && blob.type !== track.mimeType ? new Blob([blob], { type: track.mimeType }) : blob;
+      files.push(new File([typedBlob], sanitizeAudioFileName(track), { type: typedBlob.type || track.mimeType }));
+    } catch {
+      // Couldn't read this one's audio back out of storage — skip it and
+      // let the rest of the share/save proceed.
+    }
+  }
+  return files;
+}
+
 export type ShareResult = 'shared' | 'saved' | 'cancelled' | 'unsupported';
 
-/** Tries, in order: native share sheet with image file(s) attached, native
- * share sheet with text only, then gives up so the caller can fall back to
- * a plain download ("Save to Device"). Any platform reachable from the
- * share sheet — Messages, WhatsApp, Instagram, Mail, AirDrop, etc. — is
- * fair game; this makes no assumption about which one the person picks. */
+/** Tries, in order:
+ *   1. native share sheet with the song's actual audio file(s) *and* the
+ *      artwork card attached together (so the recipient gets the playable
+ *      track, with the card as a bonus visual — not the other way around)
+ *   2. native share sheet with just the audio file(s), if the platform
+ *      balks at a mixed audio+image file set
+ *   3. native share sheet with just the artwork card(s), if audio can't be
+ *      attached at all (e.g. it couldn't be read back out of storage)
+ *   4. native share sheet with text only
+ * then gives up so the caller can fall back to a plain download ("Save to
+ * Device"). Any platform reachable from the share sheet — Messages,
+ * WhatsApp, Instagram, Mail, AirDrop, etc. — is fair game; this makes no
+ * assumption about which one the person picks. */
 export async function shareCards(cards: ShareCard[], tracks: Track[]): Promise<ShareResult> {
   if (typeof navigator === 'undefined' || typeof navigator.share !== 'function') {
     return 'unsupported';
@@ -280,18 +327,26 @@ export async function shareCards(cards: ShareCard[], tracks: Track[]): Promise<S
   const title =
     tracks.length === 1 ? tracks[0].title || tracks[0].fileName : `${tracks.length} songs from my library`;
   const text = buildShareText(tracks);
-  const files = filesFromCards(cards);
-  const filesPayload: ShareData = { title, text, files };
+  const imageFiles = filesFromCards(cards);
+  const audioFiles = await getShareAudioFiles(tracks);
 
-  try {
-    const canShareFiles = typeof navigator.canShare !== 'function' || navigator.canShare(filesPayload);
-    if (canShareFiles) {
-      await navigator.share(filesPayload);
-      return 'shared';
+  const attempts: File[][] = [];
+  if (audioFiles.length > 0) attempts.push([...audioFiles, ...imageFiles]);
+  if (audioFiles.length > 0) attempts.push(audioFiles);
+  attempts.push(imageFiles);
+
+  for (const files of attempts) {
+    const payload: ShareData = { title, text, files };
+    try {
+      const canShareFiles = typeof navigator.canShare !== 'function' || navigator.canShare(payload);
+      if (canShareFiles) {
+        await navigator.share(payload);
+        return 'shared';
+      }
+    } catch (err) {
+      if (err instanceof Error && err.name === 'AbortError') return 'cancelled';
+      // Fall through and try the next, smaller attachment set.
     }
-  } catch (err) {
-    if (err instanceof Error && err.name === 'AbortError') return 'cancelled';
-    // Fall through and try a text-only share below.
   }
 
   try {
@@ -329,6 +384,27 @@ export function saveCards(cards: ShareCard[]): void {
       a.remove();
       // Give the browser a moment to actually pick up the download before
       // revoking; revoking too eagerly can cancel it in some browsers.
+      setTimeout(() => URL.revokeObjectURL(downloadUrl), 4000);
+    }, i * 250);
+  });
+}
+
+/** Downloads each track's original audio file — the actual playable song,
+ * not the artwork card. Used as the audio half of "Save to Device" and of
+ * the automatic fallback when the platform has no share sheet at all.
+ * Silently skips any track whose audio couldn't be read back out of
+ * storage rather than failing the whole batch. */
+export async function saveTrackAudio(tracks: Track[]): Promise<void> {
+  const files = await getShareAudioFiles(tracks);
+  files.forEach((file, i) => {
+    setTimeout(() => {
+      const downloadUrl = URL.createObjectURL(file);
+      const a = document.createElement('a');
+      a.href = downloadUrl;
+      a.download = file.name;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
       setTimeout(() => URL.revokeObjectURL(downloadUrl), 4000);
     }, i * 250);
   });
