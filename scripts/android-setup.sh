@@ -11,24 +11,45 @@ npx cap sync android
 
 A=android/app
 RES=$A/src/main/res
+JAVA=$A/src/main/java/com/hipotech/offlinemusic
 
-# --- launcher icons (from the SVG source) ---
-FG=$(mktemp --suffix=.svg)
-cat > "$FG" <<'SVG'
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
-    <stop offset="0" stop-color="#6C5CE7"/><stop offset="1" stop-color="#00D9C0"/></linearGradient></defs>
-  <circle cx="256" cy="256" r="120" fill="none" stroke="url(#g)" stroke-width="12"/>
-  <circle cx="256" cy="256" r="20" fill="url(#g)"/>
-</svg>
-SVG
+# --- native code: media scan + lock-screen media session ---
+mkdir -p "$JAVA" "$RES/drawable"
+cp native/android/MainActivity.java native/android/HipoNativePlugin.java native/android/PlaybackService.java "$JAVA/"
+cp native/android/ic_stat_music.xml "$RES/drawable/ic_stat_music.xml"
+
+# --- manifest: permissions + foreground media service ---
+python3 - <<'PY'
+p = "android/app/src/main/AndroidManifest.xml"
+s = open(p).read()
+perms = """
+    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+"""
+service = """
+        <service
+            android:name=".PlaybackService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+    </application>"""
+assert "</application>" in s and "</manifest>" in s
+s = s.replace("</application>", service, 1)
+s = s.replace("</manifest>", perms + "</manifest>", 1)
+open(p, "w").write(s)
+PY
+
+# --- brand: Hipo Music launcher icons (legacy + adaptive) ---
 declare -A SZ=( [mdpi]=48 [hdpi]=72 [xhdpi]=96 [xxhdpi]=144 [xxxhdpi]=192 )
 for d in "${!SZ[@]}"; do
   s=${SZ[$d]}; f=$((s*108/48))
-  convert -background none -density 384 public/icons/mask-icon.svg -resize ${s}x${s} $RES/mipmap-$d/ic_launcher.png
+  convert -background none -density 384 branding/hipo-icon.svg -resize ${s}x${s} $RES/mipmap-$d/ic_launcher.png
   cp $RES/mipmap-$d/ic_launcher.png $RES/mipmap-$d/ic_launcher_round.png
-  # adaptive foreground: 108dp canvas, artwork scaled up so the ring fills the safe zone
-  convert -background none -density 384 "$FG" -resize $((f*2))x$((f*2)) -gravity center -crop ${f}x${f}+0+0 +repage $RES/mipmap-$d/ic_launcher_foreground.png
+  # adaptive foreground: 108dp canvas; artwork scaled so the logo sits inside the safe zone
+  convert -background none -density 384 branding/hipo-foreground.svg -resize $((f*2))x$((f*2)) -gravity center -crop ${f}x${f}+0+0 +repage $RES/mipmap-$d/ic_launcher_foreground.png
 done
 mkdir -p $RES/values
 cat > $RES/values/ic_launcher_background.xml <<'XML'
@@ -53,4 +74,4 @@ android {
     buildTypes { release { signingConfig signingConfigs.release } }
 }
 GRADLE
-echo "android project ready: v${VNAME} (${VCODE})"
+echo "android project ready: Hipo Music v${VNAME} (${VCODE})"

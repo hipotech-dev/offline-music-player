@@ -3,6 +3,7 @@ import * as lib from '@/services/storage/library';
 import type { Track, Album, Artist, Playlist, SortPreference } from '@/types/models';
 import { getSettings, updateSettings } from '@/services/storage/settings';
 import { saveArtwork, deleteArtwork } from '@/services/storage/artworkStore';
+import { hideDeviceTracks } from '@/services/native/deviceLibrary';
 
 interface LibraryStore {
   tracks: Track[];
@@ -86,6 +87,12 @@ export const useLibraryStore = create<LibraryStore>((set, get) => ({
   // multi-select deletes.
   deleteTracks: async (trackIds) => {
     if (trackIds.length === 0) return;
+    const doomed = new Set(trackIds);
+    hideDeviceTracks(
+      get()
+        .tracks.filter((t) => doomed.has(t.id) && t.deviceMediaId != null)
+        .map((t) => t.deviceMediaId as number)
+    );
     await lib.deleteTracks(trackIds);
     const idSet = new Set(trackIds);
     const [albums, artists, playlists] = await Promise.all([

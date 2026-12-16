@@ -1,5 +1,5 @@
 import type { RepeatMode } from '@/types/models';
-import { getAudioObjectUrl } from '@/services/storage/audioBlobStore';
+import { getTrackObjectUrl } from '@/services/native/trackUrl';
 import { getTrack } from '@/services/storage/library';
 import { generateShuffleOrder } from './shuffle';
 import { EQ_BANDS, FLAT_BANDS } from './equalizer';
@@ -545,7 +545,7 @@ export class PlayerEngine {
     // supported" error purely because of a missing Content-Type.
     const track = await getTrack(trackId);
     if (token !== this.loadToken) return;
-    const url = await getAudioObjectUrl(trackId, track?.mimeType);
+    const url = await getTrackObjectUrl(trackId, track);
     if (token !== this.loadToken) return; // a newer load superseded this one
 
     const deck = this.activeDeck;
@@ -832,7 +832,7 @@ export class PlayerEngine {
 
     const track = await getTrack(nextTrackId);
     if (!this.crossfading) return; // cancelled while awaiting the track record
-    const url = await getAudioObjectUrl(nextTrackId, track?.mimeType);
+    const url = await getTrackObjectUrl(nextTrackId, track);
     if (!url || !this.crossfading) {
       // File missing, or something (seek/skip/pause) cancelled the
       // crossfade while we were awaiting the blob — let the current track

@@ -13,7 +13,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     env:
-      VERSION: 1.0.0
+      VERSION: 1.1.0
     steps:
       - uses: actions/checkout@v4
 
@@ -52,11 +52,11 @@ jobs:
       - name: Name the APK
         run: |
           mkdir -p out
-          cp android/app/build/outputs/apk/release/app-release.apk "out/OfflineMusic-v${VERSION}.apk"
+          cp android/app/build/outputs/apk/release/app-release.apk "out/HipoMusic-v${VERSION}.apk"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: OfflineMusic-v${{ env.VERSION }}-apk
+          name: HipoMusic-v${{ env.VERSION }}-apk
           path: out/*.apk
 
       - name: Publish GitHub Release
@@ -65,10 +65,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           if gh release view "v${VERSION}" >/dev/null 2>&1; then
-            gh release upload "v${VERSION}" "out/OfflineMusic-v${VERSION}.apk" --clobber
+            gh release upload "v${VERSION}" "out/HipoMusic-v${VERSION}.apk" --clobber
           else
-            gh release create "v${VERSION}" "out/OfflineMusic-v${VERSION}.apk" \
-              --title "Offline Music v${VERSION}" \
-              --notes "First Android release. Sideload the APK (allow install from unknown sources)." \
+            gh release create "v${VERSION}" "out/HipoMusic-v${VERSION}.apk" \
+              --title "Hipo Music v${VERSION}" \
+              --notes "Hipo Music for Android: scans music on the phone, lock-screen controls. Sideload the APK (allow install from unknown sources)." \
               --target "${GITHUB_SHA}"
           fi

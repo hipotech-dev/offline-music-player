@@ -10,6 +10,10 @@ import { usePlayerStore } from './stores/playerStore';
 import { registerServiceWorker, applyServiceWorkerUpdate } from './services/pwa/registerServiceWorker';
 import { requestPersistentStorage } from './services/storage/quota';
 import { exportLibraryBackup, downloadBackupFile } from './services/backup/backup';
+import { App as CapApp } from '@capacitor/app';
+import { isNativeApp } from './services/native/hipoNative';
+import { startNativeIntegration } from './services/native/nativeSession';
+import { syncDeviceLibrary } from './services/native/syncDevice';
 import './styles/global.css';
 
 /** How long to go without a backup before nudging again. Deliberately
@@ -28,6 +32,30 @@ function Bootstrap() {
       await Promise.all([refreshLibrary(), loadSettings()]);
       await initPlayer();
       setReady(true);
+
+      if (isNativeApp) {
+        startNativeIntegration();
+        const runScan = async (force: boolean) => {
+          try {
+            const r = await syncDeviceLibrary(force);
+            if (!r) return;
+            if (r.permissionDenied) {
+              showToast('Allow access to your music to see the songs on this phone.', {
+                variant: 'default',
+                actionLabel: 'Allow',
+                persistent: true,
+                onAction: () => void runScan(true),
+              });
+            } else if (r.added > 0) {
+              showToast(`Found ${r.added} song${r.added === 1 ? '' : 's'} on your phone`, { variant: 'success' });
+            }
+          } catch {
+            /* scanning is best-effort */
+          }
+        };
+        void runScan(true);
+        void CapApp.addListener('resume', () => void runScan(false));
+      }
       // Best-effort — never blocks first paint, and iOS may decline anyway.
       const persisted = await requestPersistentStorage();
 

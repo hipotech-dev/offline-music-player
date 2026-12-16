@@ -1,6 +1,6 @@
 {
   "appId": "com.hipotech.offlinemusic",
-  "appName": "Offline Music",
+  "appName": "Hipo Music",
   "webDir": "dist",
   "android": { "backgroundColor": "#0B0B0D" }
 }

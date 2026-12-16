@@ -255,3 +255,13 @@ p {
     border-radius: var(--radius-pill);
   }
 }
+
+
+/* ---- Native app feel (installed Android app) ---- */
+html, body {
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+}
+body { -webkit-user-select: none; user-select: none; }
+input, textarea { -webkit-user-select: text; user-select: text; }

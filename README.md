@@ -1,3 +1,18 @@
+# Hipo Music
+
+## Android app
+
+The Android app (`com.hipotech.offlinemusic`) wraps this web app with Capacitor and is built entirely by
+GitHub Actions (`.github/workflows/android.yml`) — no Android Studio needed. The native project is generated on
+every build by `scripts/android-setup.sh`; the native code lives in `native/android/`:
+
+- `HipoNativePlugin.java` — scans the phone's music (MediaStore) and bridges the media session
+- `PlaybackService.java` — foreground service + system MediaSession (lock-screen / notification controls)
+
+Songs found on the phone are played in place (never copied). Logo sources are in `branding/`.
+
+---
+
 # Offline Music \u2014 a local-first music player PWA
 
 > **Your music. Your device. No internet required.**

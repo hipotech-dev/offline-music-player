@@ -1,6 +1,6 @@
 {
-  "name": "Offline Music Player",
-  "short_name": "Music",
+  "name": "Hipo Music",
+  "short_name": "Hipo Music",
   "description": "Import your music, play it anywhere, completely offline. Your music never leaves your device.",
   "start_url": "./index.html",
   "scope": "./",

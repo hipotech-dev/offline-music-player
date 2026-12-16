@@ -52,6 +52,11 @@ export interface Track {
   fingerprint: string;
   /** Set when metadata extraction failed and we fell back to the filename */
   metadataSource: 'tags' | 'filename';
+  /** Android only: content:// URI of a song found by the phone scan. Such
+   * tracks are played straight from the device, not copied into app storage. */
+  deviceUri?: string;
+  /** Android only: MediaStore id (stable across rescans). */
+  deviceMediaId?: number;
 }
 
 export interface Album {

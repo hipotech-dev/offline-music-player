@@ -267,7 +267,7 @@ export function buildShareText(tracks: Track[]): string {
     const bits = [t.artist || 'Unknown Artist', t.album, t.year ? String(t.year) : null].filter(Boolean);
     return `${t.title || t.fileName} — ${bits.join(' · ')}`;
   });
-  return [...lines, '', `Shared via Offline Music Player`, `${SHARE_BRAND_TAGLINE} · ${SHARE_BRAND_CONTACT}`].join('\n');
+  return [...lines, '', `Shared via Hipo Music`, `${SHARE_BRAND_TAGLINE} · ${SHARE_BRAND_CONTACT}`].join('\n');
 }
 
 function filesFromCards(cards: ShareCard[]): File[] {
