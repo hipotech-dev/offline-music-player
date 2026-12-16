@@ -61,8 +61,8 @@
 }
 
 .import-overlay__button--primary {
-  background: var(--accent);
-  color: white;
+  background: var(--brand-gradient);
+  color: var(--on-accent);
 }
 
 .import-overlay__button-text {

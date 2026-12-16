@@ -21,6 +21,8 @@ interface LibraryStore {
   deleteTracks: (trackIds: string[]) => Promise<void>;
   clearLibrary: () => Promise<void>;
   updateTrackMetadata: (trackId: string, patch: Partial<Track>, newArtworkBlob?: Blob | null) => Promise<void>;
+  /** Saves one image and uses it as the artwork for every given track (e.g. a whole album). */
+  setArtworkForTracks: (trackIds: string[], imageBlob: Blob) => Promise<void>;
 
   createPlaylist: (name: string) => Promise<Playlist>;
   renamePlaylist: (id: string, name: string) => Promise<void>;
@@ -133,6 +135,15 @@ export const useLibraryStore = create<LibraryStore>((set, get) => ({
       const [albums, artists] = await Promise.all([lib.getAllAlbums(), lib.getAllArtists()]);
       set({ albums, artists });
     }
+  },
+
+  setArtworkForTracks: async (trackIds, imageBlob) => {
+    if (trackIds.length === 0) return;
+    const artworkId = `art-set-${Date.now()}`;
+    await saveArtwork(artworkId, imageBlob);
+    for (const id of trackIds) await lib.updateTrackArtwork(id, artworkId);
+    await lib.rebuildAlbumsAndArtists();
+    await get().refresh();
   },
 
   createPlaylist: async (name) => {

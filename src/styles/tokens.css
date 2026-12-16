@@ -45,11 +45,19 @@
   --duration-fast: 120ms;
   --duration-base: 220ms;
 
-  --accent-h: 249;
-  --accent-s: 74%;
-  --accent-l: 66%;
+  /* Hipo Music brand: neon green sampled from the logo (lime -> green -> deep green) */
+  --accent-h: 140;
+  --accent-s: 80%;
+  --accent-l: 52%;
   --accent: hsl(var(--accent-h) var(--accent-s) var(--accent-l));
-  --accent-strong: hsl(var(--accent-h) var(--accent-s) 58%);
+  --accent-strong: hsl(var(--accent-h) var(--accent-s) 40%);
+  --brand-lime: #c4ff4d;
+  --brand-green: #22e55a;
+  --brand-deep: #0a9b48;
+  --brand-gradient: linear-gradient(135deg, #b9f94a 0%, #22e55a 48%, #0a9b48 100%);
+  --on-accent: #03140a;
+  --glow: 0 0 22px hsl(140 85% 50% / 0.38);
+  --glow-soft: 0 0 36px hsl(140 85% 50% / 0.16);
   --favorite: #ff5c7a;
   --danger: #ff6b6b;
   --warning: #f5b849;
@@ -58,29 +66,33 @@
 
 :root,
 [data-theme='dark'] {
-  --bg: #0b0b0d;
-  --surface: #17171b;
-  --surface-raised: #1f1f24;
-  --surface-hover: #26262c;
-  --border: rgba(255, 255, 255, 0.09);
-  --text: #f5f5f7;
-  --text-secondary: #9c9ca6;
-  --text-tertiary: #6b6b74;
-  --overlay-scrim: rgba(0, 0, 0, 0.55);
+  --bg: #040705;
+  --surface: #0b120d;
+  --surface-raised: #111b14;
+  --surface-hover: #172419;
+  --border: rgba(110, 255, 160, 0.12);
+  --text: #f1fff5;
+  --text-secondary: #94ad9c;
+  --text-tertiary: #5f7767;
+  --overlay-scrim: rgba(0, 6, 2, 0.62);
   color-scheme: dark;
 }
 
 [data-theme='light'] {
-  --bg: #faf9f8;
+  --bg: #f3faf5;
   --surface: #ffffff;
-  --surface-raised: #f2f1ef;
-  --surface-hover: #ebeae7;
-  --border: rgba(10, 10, 15, 0.09);
-  --text: #17171a;
-  --text-secondary: #68686f;
-  --text-tertiary: #9a9aa1;
-  --overlay-scrim: rgba(20, 20, 25, 0.35);
-  --accent-l: 56%;
+  --surface-raised: #e9f4ec;
+  --surface-hover: #dfeee3;
+  --border: rgba(6, 60, 25, 0.12);
+  --text: #0b1a10;
+  --text-secondary: #4d6355;
+  --text-tertiary: #7f9487;
+  --overlay-scrim: rgba(5, 25, 12, 0.35);
+  --accent-l: 34%;
+  --on-accent: #ffffff;
+  --brand-gradient: linear-gradient(135deg, #3fae27 0%, #12a547 55%, #0a7a37 100%);
+  --glow: 0 0 0 transparent;
+  --glow-soft: 0 0 0 transparent;
   color-scheme: light;
 }
 

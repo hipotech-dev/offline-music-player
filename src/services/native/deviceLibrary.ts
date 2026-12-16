@@ -2,6 +2,7 @@ import { HipoNative, isNativeApp, type DeviceAudioItem } from './hipoNative';
 import type { Track } from '@/types/models';
 import { getAllTracks, putTrack, deleteTracks, rebuildAlbumsAndArtists, updateTrack } from '@/services/storage/library';
 import { saveArtwork } from '@/services/storage/artworkStore';
+import { readEmbeddedArtwork } from '@/services/metadata/embeddedArt';
 
 const HIDDEN_KEY = 'hipo.hiddenDeviceIds';
 
@@ -142,10 +143,17 @@ export async function loadDeviceArtwork(onProgress?: () => void): Promise<void> 
     let sinceRefresh = 0;
     for (const [key, group] of byAlbum) {
       const { data } = await HipoNative.getArtwork({ uri: group[0].deviceUri! }).catch(() => ({ data: null }));
+      let artBlob: Blob | null = null;
       if (data) {
         const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+        artBlob = new Blob([bytes], { type: 'image/jpeg' });
+      } else {
+        // Android had no thumbnail: read the art embedded in the file's own tags.
+        artBlob = await readEmbeddedArtwork(group[0]).catch(() => null);
+      }
+      if (artBlob) {
         const artId = `art-dev-${key}`;
-        await saveArtwork(artId, new Blob([bytes], { type: 'image/jpeg' }));
+        await saveArtwork(artId, artBlob);
         for (const t of group) await updateTrack(t.id, { artworkId: artId });
         sinceRefresh += 1;
         if (sinceRefresh >= 20) {

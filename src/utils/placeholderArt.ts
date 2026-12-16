@@ -1,12 +1,12 @@
 const GRADIENTS = [
-  ['#6C5CE7', '#00D9C0'],
-  ['#F97794', '#623AA2'],
-  ['#F7971E', '#FFD200'],
-  ['#00C6FB', '#005BEA'],
-  ['#FC5C7D', '#6A82FB'],
-  ['#42E695', '#3BB2B8'],
-  ['#FA8BFF', '#2BD2FF'],
-  ['#F09819', '#EDDE5D'],
+  ['#c4ff4d', '#0a9b48'],
+  ['#22e55a', '#04371c'],
+  ['#7cff6b', '#0b6e3a'],
+  ['#2be5a0', '#0a5c4d'],
+  ['#b6f54a', '#1a8f3c'],
+  ['#3ddc84', '#0d3b2a'],
+  ['#9cff57', '#146c43'],
+  ['#19d26a', '#05281a'],
 ];
 
 function hashString(input: string): number {

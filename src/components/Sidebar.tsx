@@ -23,7 +23,9 @@ function Item({ to, label, icon: Icon, end }: { to: string; label: string; icon:
 export function Sidebar() {
   return (
     <aside className="sidebar">
-      <div className="sidebar__brand font-display">Music</div>
+      <div className="sidebar__brand font-display">
+        <img className="brand-lockup__mark" src="brand/hipo-mark.png" alt="" /> Hipo <span className="brand-accent">Music</span>
+      </div>
       <nav className="sidebar__nav">
         <Item to="/" label="Home" icon={HomeIcon} end />
         <div className="sidebar__group-label text-tertiary">Library</div>

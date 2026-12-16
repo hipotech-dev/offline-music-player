@@ -62,8 +62,8 @@
 }
 
 .dialog__button--primary {
-  background: var(--accent);
-  color: #fff;
+  background: var(--brand-gradient);
+  color: var(--on-accent);
 }
 
 .dialog__button--destructive {

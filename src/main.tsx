@@ -32,6 +32,15 @@ function Bootstrap() {
       await Promise.all([refreshLibrary(), loadSettings()]);
       await initPlayer();
       setReady(true);
+      // Every launch plays the animated logo for at least ~2s, then fades out.
+      const splash = document.getElementById('splash');
+      if (splash) {
+        const wait = Math.max(0, 2000 - performance.now());
+        window.setTimeout(() => {
+          splash.classList.add('splash--hide');
+          window.setTimeout(() => splash.remove(), 450);
+        }, wait);
+      }
 
       if (isNativeApp) {
         startNativeIntegration();

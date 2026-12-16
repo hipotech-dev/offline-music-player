@@ -42,20 +42,37 @@ s = s.replace("</manifest>", perms + "</manifest>", 1)
 open(p, "w").write(s)
 PY
 
-# --- brand: Hipo Music launcher icons (legacy + adaptive) ---
+# --- brand: Hipo Music launcher icons (legacy + adaptive), from the logo ---
 declare -A SZ=( [mdpi]=48 [hdpi]=72 [xhdpi]=96 [xxhdpi]=144 [xxxhdpi]=192 )
 for d in "${!SZ[@]}"; do
   s=${SZ[$d]}; f=$((s*108/48))
-  convert -background none -density 384 branding/hipo-icon.svg -resize ${s}x${s} $RES/mipmap-$d/ic_launcher.png
-  cp $RES/mipmap-$d/ic_launcher.png $RES/mipmap-$d/ic_launcher_round.png
-  # adaptive foreground: 108dp canvas; artwork scaled so the logo sits inside the safe zone
-  convert -background none -density 384 branding/hipo-foreground.svg -resize $((f*2))x$((f*2)) -gravity center -crop ${f}x${f}+0+0 +repage $RES/mipmap-$d/ic_launcher_foreground.png
+  convert branding/icon-legacy.png -resize ${s}x${s} $RES/mipmap-$d/ic_launcher.png
+  convert branding/icon-legacy.png -resize ${s}x${s} \( +clone -alpha extract -fill black -colorize 100 -fill white -draw "circle $((s/2)),$((s/2)) $((s/2)),0" \) -alpha off -compose CopyOpacity -composite $RES/mipmap-$d/ic_launcher_round.png
+  # adaptive foreground: 108dp canvas, logo already sized to the safe zone
+  convert branding/icon-foreground.png -resize ${f}x${f} $RES/mipmap-$d/ic_launcher_foreground.png
 done
 mkdir -p $RES/values
 cat > $RES/values/ic_launcher_background.xml <<'XML'
 <?xml version="1.0" encoding="utf-8"?>
-<resources><color name="ic_launcher_background">#0B0B0D</color></resources>
+<resources><color name="ic_launcher_background">#000000</color></resources>
 XML
+
+# --- launch screen: black with the logo (the animated version runs in-app right after) ---
+for f in $(find $RES -name splash.png); do
+  dims=$(identify -format "%wx%h" "$f")
+  w=${dims%x*}; h=${dims#*x}
+  m=$(( (w < h ? w : h) * 55 / 100 ))
+  convert -size ${dims} xc:'#040705' \( branding/hipo-mark.png -resize ${m}x \) -gravity center -composite "$f"
+done
+cp branding/icon-foreground.png $RES/drawable/splash_icon.png
+python3 - <<'PY'
+p = "android/app/src/main/res/values/styles.xml"
+s = open(p).read()
+s = s.replace('<item name="android:background">@drawable/splash</item>',
+  '<item name="android:background">@drawable/splash</item>\n        <item name="windowSplashScreenBackground">#040705</item>\n        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_icon</item>')
+assert "windowSplashScreenBackground" in s
+open(p, "w").write(s)
+PY
 
 # --- version, release signing, no minify ---
 sed -i "s/versionCode 1/versionCode ${VCODE}/; s/versionName \"1.0\"/versionName \"${VNAME}\"/; s/minifyEnabled true/minifyEnabled false/" $A/build.gradle

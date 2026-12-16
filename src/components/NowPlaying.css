@@ -179,7 +179,7 @@
 .now-playing__scrubber::-moz-range-progress {
   height: 6px;
   border-radius: var(--radius-pill);
-  background: var(--accent);
+  background: var(--brand-gradient);
 }
 
 .now-playing__scrubber::-moz-range-thumb {

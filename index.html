@@ -5,23 +5,69 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1" />
     <title>Hipo Music</title>
     <meta name="description" content="A world-class offline-first music player. Your music. Your device. No internet required." />
-    <meta name="theme-color" content="#0B0B0D" media="(prefers-color-scheme: dark)" />
-    <meta name="theme-color" content="#FAFAFA" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#040705" />
 
     <!-- iOS Home Screen / standalone PWA support -->
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Hipo Music" />
     <link rel="apple-touch-icon" href="/icons/icon-192-maskable.png" />
-    <link rel="mask-icon" href="/icons/mask-icon.svg" color="#0B0B0D" />
+    <link rel="mask-icon" href="/icons/mask-icon.svg" color="#040705" />
 
     <link rel="icon" type="image/png" sizes="32x32" href="/icons/icon-32.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
 
     <!-- Prevent iOS from auto-detecting phone numbers/dates in track titles as links -->
     <meta name="format-detection" content="telephone=no,date=no,address=no,email=no" />
+    <style>
+      html, body { background: #040705; margin: 0; }
+      #splash {
+        position: fixed; inset: 0; z-index: 99999; background: radial-gradient(ellipse at 50% 42%, #0b2a15 0%, #040705 62%);
+        display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px;
+        transition: opacity 380ms ease, transform 380ms ease;
+      }
+      #splash.splash--hide { opacity: 0; transform: scale(1.06); pointer-events: none; }
+      .splash__halo {
+        position: absolute; width: 70vmin; height: 70vmin; border-radius: 50%;
+        background: radial-gradient(circle, rgba(34,229,90,.34) 0%, rgba(34,229,90,0) 68%);
+        animation: splash-halo 2.2s ease-in-out infinite;
+      }
+      .splash__mark-wrap { position: relative; width: min(62vw, 340px); aspect-ratio: 849 / 530; animation: splash-pop 900ms cubic-bezier(.2,1.2,.3,1) both; }
+      .splash__mark { width: 100%; height: 100%; display: block; filter: drop-shadow(0 0 22px rgba(34,229,90,.55)); }
+      .splash__shine {
+        position: absolute; inset: 0; pointer-events: none;
+        -webkit-mask: url(brand/hipo-mark.png) center / contain no-repeat; mask: url(brand/hipo-mark.png) center / contain no-repeat;
+        background: linear-gradient(105deg, transparent 35%, rgba(255,255,255,.85) 50%, transparent 65%);
+        background-size: 250% 100%; background-position: 130% 0; background-repeat: no-repeat;
+        animation: splash-shine 1.3s ease-in-out .7s both;
+      }
+      .splash__name {
+        font: 800 30px/1 -apple-system, 'SF Pro Display', 'Segoe UI', system-ui, sans-serif; letter-spacing: -0.02em; color: #fff;
+        animation: splash-rise 700ms ease .5s both;
+      }
+      .splash__name span { color: #22e55a; }
+      .splash__eq { display: flex; gap: 6px; align-items: flex-end; height: 26px; animation: splash-rise 700ms ease .8s both; }
+      .splash__eq i { width: 5px; border-radius: 3px; background: linear-gradient(#b9f94a, #0a9b48); height: 8px; animation: splash-eq 900ms ease-in-out infinite; }
+      .splash__eq i:nth-child(2) { animation-delay: -.2s; } .splash__eq i:nth-child(3) { animation-delay: -.45s; }
+      .splash__eq i:nth-child(4) { animation-delay: -.1s; } .splash__eq i:nth-child(5) { animation-delay: -.65s; }
+      @keyframes splash-pop { 0% { opacity: 0; transform: scale(.55); filter: blur(10px); } 60% { opacity: 1; filter: blur(0); } 100% { opacity: 1; transform: scale(1); } }
+      @keyframes splash-halo { 0%,100% { transform: scale(.92); opacity: .75; } 50% { transform: scale(1.08); opacity: 1; } }
+      @keyframes splash-shine { to { background-position: -30% 0; } }
+      @keyframes splash-rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+      @keyframes splash-eq { 0%,100% { height: 6px; } 50% { height: 26px; } }
+      @media (prefers-reduced-motion: reduce) { #splash * { animation: none !important; } }
+    </style>
   </head>
   <body>
+    <div id="splash" aria-hidden="true">
+      <div class="splash__halo"></div>
+      <div class="splash__mark-wrap">
+        <img class="splash__mark" src="brand/hipo-mark.png" alt="" />
+        <div class="splash__shine"></div>
+      </div>
+      <div class="splash__name">Hipo <span>Music</span></div>
+      <div class="splash__eq"><i></i><i></i><i></i><i></i><i></i></div>
+    </div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

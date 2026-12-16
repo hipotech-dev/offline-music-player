@@ -86,6 +86,12 @@ export function Home() {
 
   return (
     <div className="page">
+      <div className="brand-lockup">
+        <img className="brand-lockup__mark" src="brand/hipo-mark.png" alt="" />
+        <span className="brand-lockup__name font-display">
+          Hipo <span>Music</span>
+        </span>
+      </div>
       <div className="home-header-row">
         <h1 className="page-title font-display">{greetingForNow()}</h1>
         <button className="home-settings-button" onClick={() => navigate('/settings')} aria-label="Settings">

@@ -108,8 +108,8 @@
   width: 100%;
   padding: var(--space-3);
   border-radius: var(--radius-pill);
-  background: var(--accent);
-  color: #fff;
+  background: var(--brand-gradient);
+  color: var(--on-accent);
   font-weight: 600;
   font-size: 15px;
   min-height: 48px;

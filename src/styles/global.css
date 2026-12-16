@@ -73,8 +73,8 @@ p {
 }
 
 ::selection {
-  background: var(--accent);
-  color: white;
+  background: hsl(var(--accent-h) var(--accent-s) var(--accent-l) / 0.45);
+  color: var(--text);
 }
 
 /* Focus states — visible everywhere, never suppressed. */
@@ -232,8 +232,8 @@ p {
   gap: var(--space-2);
   padding: var(--space-2) var(--space-5);
   border-radius: var(--radius-pill);
-  background: var(--accent);
-  color: white;
+  background: var(--brand-gradient);
+  color: var(--on-accent);
   font-weight: 600;
   font-size: 14px;
   flex-shrink: 0;
@@ -265,3 +265,24 @@ html, body {
 }
 body { -webkit-user-select: none; user-select: none; }
 input, textarea { -webkit-user-select: text; user-select: text; }
+
+
+/* ---- Hipo Music brand ---- */
+.brand-lockup { display: flex; align-items: center; gap: 10px; margin-bottom: var(--space-3); }
+.brand-lockup__mark { height: 26px; width: auto; filter: drop-shadow(0 0 10px hsl(140 85% 50% / 0.45)); }
+.brand-lockup__name { font-size: 17px; font-weight: 800; letter-spacing: -0.02em; color: var(--text); }
+.brand-lockup__name span, .brand-accent { color: var(--brand-green); }
+.sidebar__brand { display: flex; align-items: center; gap: 8px; }
+.sidebar__brand .brand-lockup__mark { height: 20px; }
+
+/* neon glow on primary actions, like the logo's edge light */
+.pill-button:not(.pill-button--secondary),
+.dialog__button--primary,
+.add-music-button--primary {
+  box-shadow: var(--glow);
+}
+.mini-player__pill,
+.bottom-nav__pill {
+  border-color: var(--border);
+  box-shadow: var(--glow-soft);
+}

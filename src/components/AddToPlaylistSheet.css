@@ -14,8 +14,8 @@
 }
 
 .add-to-playlist__create-confirm {
-  background: var(--accent);
-  color: #fff;
+  background: var(--brand-gradient);
+  color: var(--on-accent);
   border-radius: var(--radius-md);
   padding: 0 var(--space-4);
   font-weight: 600;

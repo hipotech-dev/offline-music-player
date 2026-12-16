@@ -56,8 +56,8 @@
 }
 
 .eq-sheet__preset--active {
-  background: var(--accent);
-  color: white;
+  background: var(--brand-gradient);
+  color: var(--on-accent);
 }
 
 .eq-sheet__preset:disabled {
@@ -145,7 +145,7 @@
   height: 16px;
   margin-top: -6px;
   border-radius: 50%;
-  background: var(--accent);
+  background: var(--brand-gradient);
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
 }
 
@@ -160,7 +160,7 @@
   height: 16px;
   border: none;
   border-radius: 50%;
-  background: var(--accent);
+  background: var(--brand-gradient);
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
 }
 
