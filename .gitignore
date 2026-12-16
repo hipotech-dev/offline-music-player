@@ -8,3 +8,6 @@ dist-ssr
 *.tsbuildinfo
 .ts-build
 coverage
+
+# generated in CI by scripts/android-setup.sh
+android/
