@@ -17,11 +17,22 @@ export interface DeviceAudioItem {
   dateModified: number; // epoch seconds
 }
 
+export interface ScanStats {
+  androidSdk: number;
+  rawRows: number;
+  kept: number;
+  skippedShort: number;
+  skippedSystemSounds: number;
+  skippedRecordingFolders: number;
+}
+
 export type MediaAction = 'play' | 'pause' | 'next' | 'previous' | 'stop' | 'seek';
 
 export interface HipoNativePlugin {
   ensurePermissions(): Promise<{ audio: boolean; notifications: boolean }>;
-  scanAudio(): Promise<{ tracks: DeviceAudioItem[] }>;
+  scanAudio(): Promise<{ tracks: DeviceAudioItem[]; stats: ScanStats }>;
+  checkPermissions(): Promise<{ audio: boolean; notifications: boolean; androidSdk: number }>;
+  openAppSettings(): Promise<void>;
   getArtwork(options: { uri: string }): Promise<{ data: string | null }>;
   updateSession(options: {
     title: string;

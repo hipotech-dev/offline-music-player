@@ -1,4 +1,4 @@
-import { HipoNative, isNativeApp, type DeviceAudioItem } from './hipoNative';
+import { HipoNative, isNativeApp, type DeviceAudioItem, type ScanStats } from './hipoNative';
 import type { Track } from '@/types/models';
 import { getAllTracks, putTrack, deleteTracks, rebuildAlbumsAndArtists, updateTrack } from '@/services/storage/library';
 import { saveArtwork } from '@/services/storage/artworkStore';
@@ -42,6 +42,18 @@ export interface ScanResult {
   total: number;
   /** Set when the scan itself failed (message is shown to the user). */
   error?: string;
+  /** What Android actually returned (for the scan report). */
+  stats?: ScanStats;
+}
+
+function withTimeout<T>(promise: Promise<T>, ms: number, what: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`${what} timed out`)), ms);
+    promise.then(
+      (v) => { clearTimeout(timer); resolve(v); },
+      (e) => { clearTimeout(timer); reject(e); }
+    );
+  });
 }
 
 function trackIdFor(mediaId: number): string {
@@ -92,10 +104,13 @@ export async function scanDeviceMusic(): Promise<ScanResult> {
   if (!isNativeApp) return { permissionDenied: false, added: 0, removed: 0, total: 0 };
 
   let items: DeviceAudioItem[];
+  let stats: ScanStats | undefined;
   try {
-    const perms = await HipoNative.ensurePermissions();
+    const perms = await withTimeout(HipoNative.ensurePermissions(), 120_000, 'Permission request');
     if (!perms.audio) return { permissionDenied: true, added: 0, removed: 0, total: 0 };
-    items = (await HipoNative.scanAudio()).tracks;
+    const scanned = await withTimeout(HipoNative.scanAudio(), 90_000, 'Scanning');
+    items = scanned.tracks;
+    stats = scanned.stats;
   } catch (e) {
     return { permissionDenied: false, added: 0, removed: 0, total: 0, error: e instanceof Error ? e.message : String(e) };
   }
@@ -128,7 +143,7 @@ export async function scanDeviceMusic(): Promise<ScanResult> {
 
   if (added > 0 || removedIds.length > 0) await rebuildAlbumsAndArtists();
 
-  return { permissionDenied: false, added, removed: removedIds.length, total: visible.length };
+  return { permissionDenied: false, added, removed: removedIds.length, total: visible.length, stats };
 }
 
 let artworkRunning = false;

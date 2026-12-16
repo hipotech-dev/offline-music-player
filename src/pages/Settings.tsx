@@ -189,6 +189,9 @@ export function Settings() {
             {deviceSync.syncing ? 'Scanning\u2026' : 'Rescan Phone Music'}
           </button>
         )}
+        {deviceSync.available && deviceSync.report && (
+          <pre className="settings-scan-report text-secondary">{deviceSync.report}</pre>
+        )}
         <div className="settings-backup-row">
           <button className="settings-action-button" onClick={handleExport}>
             Export Library Backup

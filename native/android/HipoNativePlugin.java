@@ -82,6 +82,24 @@ public class HipoNativePlugin extends Plugin {
         call.resolve(permissionResult());
     }
 
+    /** Current permission state without showing any dialog. */
+    @PluginMethod
+    public void checkPermissions(PluginCall call) {
+        JSObject r = permissionResult();
+        r.put("androidSdk", Build.VERSION.SDK_INT);
+        call.resolve(r);
+    }
+
+    /** Opens this app's page in Android Settings (needed after a permission was denied twice). */
+    @PluginMethod
+    public void openAppSettings(PluginCall call) {
+        Intent i = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+        i.setData(Uri.fromParts("package", getContext().getPackageName(), null));
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        getContext().startActivity(i);
+        call.resolve();
+    }
+
     // ------------------------------------------------------------------
     // Device music scan
     // ------------------------------------------------------------------
@@ -107,19 +125,19 @@ public class HipoNativePlugin extends Plugin {
             MediaStore.Audio.Media.TRACK,
             MediaStore.Audio.Media.YEAR,
             MediaStore.Audio.Media.DATE_ADDED,
-            MediaStore.Audio.Media.DATE_MODIFIED
+            MediaStore.Audio.Media.DATE_MODIFIED,
+            MediaStore.Audio.Media.IS_RINGTONE,
+            MediaStore.Audio.Media.IS_NOTIFICATION,
+            MediaStore.Audio.Media.IS_ALARM
         };
-        // Everything that is audio and long enough to be a song. (IS_MUSIC is NOT required:
-        // Android leaves it 0 for many real songs, e.g. files in Downloads or from messengers.)
-        String selection = MediaStore.Audio.Media.DURATION + " >= 30000 AND "
-            + MediaStore.Audio.Media.IS_RINGTONE + " = 0 AND "
-            + MediaStore.Audio.Media.IS_NOTIFICATION + " = 0 AND "
-            + MediaStore.Audio.Media.IS_ALARM + " = 0";
         if (Build.VERSION.SDK_INT >= 29) {
             projection = appendColumn(projection, MediaStore.Audio.Media.RELATIVE_PATH);
         }
+        // No SQL filtering at all: Android's flags are unreliable (IS_MUSIC / DURATION are often
+        // 0 or NULL for real songs), so everything is filtered here in code, leniently.
         JSArray tracks = new JSArray();
-        try (Cursor c = ctx.getContentResolver().query(collection, projection, selection, null, MediaStore.Audio.Media.TITLE + " COLLATE NOCASE ASC")) {
+        int raw = 0, tooShort = 0, system = 0, folders = 0;
+        try (Cursor c = ctx.getContentResolver().query(collection, projection, null, null, MediaStore.Audio.Media.TITLE + " COLLATE NOCASE ASC")) {
             if (c != null) {
                 int iId = c.getColumnIndexOrThrow(MediaStore.Audio.Media._ID);
                 int iTitle = c.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE);
@@ -134,9 +152,16 @@ public class HipoNativePlugin extends Plugin {
                 int iYear = c.getColumnIndexOrThrow(MediaStore.Audio.Media.YEAR);
                 int iAdded = c.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_ADDED);
                 int iMod = c.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_MODIFIED);
+                int iRing = c.getColumnIndexOrThrow(MediaStore.Audio.Media.IS_RINGTONE);
+                int iNotif = c.getColumnIndexOrThrow(MediaStore.Audio.Media.IS_NOTIFICATION);
+                int iAlarm = c.getColumnIndexOrThrow(MediaStore.Audio.Media.IS_ALARM);
                 int iRel = Build.VERSION.SDK_INT >= 29 ? c.getColumnIndex(MediaStore.Audio.Media.RELATIVE_PATH) : -1;
                 while (c.moveToNext()) {
-                    if (iRel >= 0 && isNonMusicFolder(c.getString(iRel))) continue;
+                    raw++;
+                    long duration = c.getLong(iDuration); // NULL -> 0 (unknown length is allowed)
+                    if (duration > 0 && duration < 30000) { tooShort++; continue; }
+                    if (c.getInt(iRing) != 0 || c.getInt(iNotif) != 0 || c.getInt(iAlarm) != 0) { system++; continue; }
+                    if (iRel >= 0 && isNonMusicFolder(c.getString(iRel))) { folders++; continue; }
                     long id = c.getLong(iId);
                     JSObject t = new JSObject();
                     t.put("id", id);
@@ -145,7 +170,7 @@ public class HipoNativePlugin extends Plugin {
                     t.put("artist", c.getString(iArtist));
                     t.put("album", c.getString(iAlbum));
                     t.put("albumId", c.getLong(iAlbumId));
-                    t.put("durationMs", c.getLong(iDuration));
+                    t.put("durationMs", duration);
                     t.put("size", c.getLong(iSize));
                     t.put("mimeType", c.getString(iMime));
                     t.put("fileName", c.getString(iName));
@@ -160,8 +185,16 @@ public class HipoNativePlugin extends Plugin {
             call.reject("Scan failed: " + e.getMessage());
             return;
         }
+        JSObject stats = new JSObject();
+        stats.put("androidSdk", Build.VERSION.SDK_INT);
+        stats.put("rawRows", raw);
+        stats.put("kept", tracks.length());
+        stats.put("skippedShort", tooShort);
+        stats.put("skippedSystemSounds", system);
+        stats.put("skippedRecordingFolders", folders);
         JSObject result = new JSObject();
         result.put("tracks", tracks);
+        result.put("stats", stats);
         call.resolve(result);
     }
 

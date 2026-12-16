@@ -252,3 +252,5 @@
   font-size: 11.5px;
   color: var(--accent);
 }
+
+.settings-scan-report { white-space: pre-wrap; font: 12px/1.5 var(--font-mono); margin: var(--space-2) 0 var(--space-4); padding: var(--space-3); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md); user-select: text; -webkit-user-select: text; }
