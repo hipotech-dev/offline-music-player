@@ -6,8 +6,7 @@ import { StorageIndicator } from '@/components/StorageIndicator';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { EqualizerSheet } from '@/components/EqualizerSheet';
 import { useToast } from '@/components/Toast';
-import { isNativeApp } from '@/services/native/hipoNative';
-import { syncDeviceLibrary } from '@/services/native/syncDevice';
+import { useDeviceSync } from '@/hooks/useDeviceSync';
 import { exportLibraryBackup, downloadBackupFile, readBackupFile, restoreLibraryBackup } from '@/services/backup/backup';
 import { requestPersistentStorage } from '@/services/storage/quota';
 import { SunIcon, MoonIcon, DeviceIcon, EqualizerIcon, ChevronLeftIcon } from '@/components/icons';
@@ -42,6 +41,7 @@ export function Settings() {
   const setCrossfadeDuration = usePlayerStore((s) => s.setCrossfadeDuration);
   const equalizer = usePlayerStore((s) => s.equalizer);
   const { showToast } = useToast();
+  const deviceSync = useDeviceSync();
 
   const [confirmClear, setConfirmClear] = useState(false);
   const [equalizerOpen, setEqualizerOpen] = useState(false);
@@ -184,21 +184,9 @@ export function Settings() {
         >
           Request Persistent Storage
         </button>
-        {isNativeApp && (
-          <button
-            className="settings-action-button"
-            onClick={async () => {
-              const r = await syncDeviceLibrary(true);
-              if (!r) return;
-              showToast(
-                r.permissionDenied
-                  ? 'Music access was not allowed. Enable it in Android Settings > Apps > Hipo Music > Permissions.'
-                  : `Scan complete: ${r.total} songs on this phone (${r.added} new, ${r.removed} removed)`,
-                { variant: r.permissionDenied ? 'default' : 'success' }
-              );
-            }}
-          >
-            Rescan Phone Music
+        {deviceSync.available && (
+          <button className="settings-action-button" onClick={() => void deviceSync.sync()} disabled={deviceSync.syncing}>
+            {deviceSync.syncing ? 'Scanning\u2026' : 'Rescan Phone Music'}
           </button>
         )}
         <div className="settings-backup-row">

@@ -53,6 +53,15 @@ export const SettingsIcon = (p: IconProps) => (
   </svg>
 );
 
+export const RefreshIcon = (p: IconProps) => (
+  <svg {...base(p)}>
+    <path d="M20 11a8 8 0 0 0-14.3-4.6L4 8.5" />
+    <path d="M4 4v4.5h4.5" />
+    <path d="M4 13a8 8 0 0 0 14.3 4.6L20 15.5" />
+    <path d="M20 20v-4.5h-4.5" />
+  </svg>
+);
+
 export const PlayIcon = (p: IconProps) => (
   <svg {...base(p)} fill="currentColor" stroke="none">
     <path d="M7 4.5v15l13-7.5-13-7.5Z" />

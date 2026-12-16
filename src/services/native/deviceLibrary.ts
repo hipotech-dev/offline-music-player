@@ -40,6 +40,8 @@ export interface ScanResult {
   added: number;
   removed: number;
   total: number;
+  /** Set when the scan itself failed (message is shown to the user). */
+  error?: string;
 }
 
 function trackIdFor(mediaId: number): string {
@@ -89,10 +91,14 @@ function toTrack(item: DeviceAudioItem, existing?: Track): Track {
 export async function scanDeviceMusic(): Promise<ScanResult> {
   if (!isNativeApp) return { permissionDenied: false, added: 0, removed: 0, total: 0 };
 
-  const perms = await HipoNative.ensurePermissions();
-  if (!perms.audio) return { permissionDenied: true, added: 0, removed: 0, total: 0 };
-
-  const { tracks: items } = await HipoNative.scanAudio();
+  let items: DeviceAudioItem[];
+  try {
+    const perms = await HipoNative.ensurePermissions();
+    if (!perms.audio) return { permissionDenied: true, added: 0, removed: 0, total: 0 };
+    items = (await HipoNative.scanAudio()).tracks;
+  } catch (e) {
+    return { permissionDenied: false, added: 0, removed: 0, total: 0, error: e instanceof Error ? e.message : String(e) };
+  }
   const hidden = readHidden();
   const visible = items.filter((i) => !hidden.has(i.id));
 

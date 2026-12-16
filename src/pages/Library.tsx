@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useLibraryStore } from '@/stores/libraryStore';
 import { SegmentedTabs } from '@/components/SegmentedTabs';
 import { TrackList } from '@/components/TrackList';
@@ -8,7 +8,10 @@ import { AddMusicButton } from '@/components/AddMusicButton';
 import { Cards } from '@/components/CardsGrid';
 import { sortTracks } from '@/features/library/sortTracks';
 import type { SortKey, SortDirection } from '@/types/models';
-import { UploadIcon } from '@/components/icons';
+import { UploadIcon, RefreshIcon, SearchIcon } from '@/components/icons';
+import { SearchBar } from '@/components/SearchBar';
+import { searchLibrary } from '@/features/search/search';
+import { useDeviceSync } from '@/hooks/useDeviceSync';
 import './Library.css';
 
 type LibraryTab = 'songs' | 'albums' | 'artists' | 'genres';
@@ -33,8 +36,25 @@ export function Library() {
   const sortPreference = useLibraryStore((s) => s.sortPreference);
   const setSortPreference = useLibraryStore((s) => s.setSortPreference);
   const [sortMenuOpen, setSortMenuOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const [searchParams] = useSearchParams();
+  const deviceSync = useDeviceSync();
+  const q = query.trim().toLowerCase();
 
   const sortedTracks = useMemo(() => sortTracks(tracks, sortPreference), [tracks, sortPreference]);
+
+  const visibleTracks = useMemo(
+    () => (q ? searchLibrary(query, sortedTracks, []).tracks : sortedTracks),
+    [q, query, sortedTracks]
+  );
+  const visibleAlbums = useMemo(
+    () => (q ? albums.filter((a) => `${a.name} ${a.artist}`.toLowerCase().includes(q)) : albums),
+    [q, albums]
+  );
+  const visibleArtists = useMemo(
+    () => (q ? artists.filter((a) => a.name.toLowerCase().includes(q)) : artists),
+    [q, artists]
+  );
 
   const genres = useMemo(() => {
     const map = new Map<string, number>();
@@ -42,8 +62,10 @@ export function Library() {
       const genre = t.genre || 'Unknown Genre';
       map.set(genre, (map.get(genre) ?? 0) + 1);
     }
-    return Array.from(map.entries()).sort((a, b) => a[0].localeCompare(b[0]));
-  }, [tracks]);
+    return Array.from(map.entries())
+      .filter(([g]) => !q || g.toLowerCase().includes(q))
+      .sort((a, b) => a[0].localeCompare(b[0]));
+  }, [tracks, q]);
 
   if (loaded && tracks.length === 0) {
     return (
@@ -52,8 +74,21 @@ export function Library() {
         <EmptyState
           icon={<UploadIcon size={28} />}
           title="Your library is empty"
-          description="Import music from Files to get started."
-          action={<AddMusicButton />}
+          description={
+            deviceSync.available
+              ? 'Scan this phone for songs, or import files by hand.'
+              : 'Import music from Files to get started.'
+          }
+          action={
+            <div className="library-page__empty-actions">
+              {deviceSync.available && (
+                <button className="pill-button" onClick={() => void deviceSync.sync()} disabled={deviceSync.syncing}>
+                  <RefreshIcon size={16} /> {deviceSync.syncing ? 'Scanning\u2026' : 'Scan phone for music'}
+                </button>
+              )}
+              <AddMusicButton />
+            </div>
+          }
         />
       </div>
     );
@@ -63,7 +98,27 @@ export function Library() {
     <div className="page library-page">
       <div className="library-page__header-row">
         <h1 className="page-title font-display">Library</h1>
-        <AddMusicButton variant="icon" />
+        <div className="library-page__header-actions">
+          {deviceSync.available && (
+            <button
+              className={`library-page__sync-button${deviceSync.syncing ? ' library-page__sync-button--spinning' : ''}`}
+              onClick={() => void deviceSync.sync()}
+              disabled={deviceSync.syncing}
+              aria-label="Scan phone for new songs"
+            >
+              <RefreshIcon size={20} />
+            </button>
+          )}
+          <AddMusicButton variant="icon" />
+        </div>
+      </div>
+      <div className="library-page__search">
+        <SearchBar
+          value={query}
+          onChange={setQuery}
+          placeholder="Search songs, artists, albums..."
+          autoFocus={searchParams.get('focus') === 'search'}
+        />
       </div>
       <SegmentedTabs
         value={tab as LibraryTab}
@@ -79,7 +134,7 @@ export function Library() {
       {tab === 'songs' && (
         <div className="library-page__songs">
           <div className="library-page__sort-row">
-            <span className="text-secondary">{tracks.length} songs</span>
+            <span className="text-secondary">{q ? `${visibleTracks.length} of ${tracks.length} songs` : `${tracks.length} songs`}</span>
             <button className="library-page__sort-button" onClick={() => setSortMenuOpen((v) => !v)}>
               Sort: {SORT_OPTIONS.find((o) => o.key === sortPreference.key)?.label}
             </button>
@@ -103,18 +158,22 @@ export function Library() {
               ))}
             </div>
           )}
-          <TrackList tracks={sortedTracks} showArtist showAlbum />
+          {q && visibleTracks.length === 0 ? (
+            <EmptyState icon={<SearchIcon size={28} />} title="Nothing found" description={`No songs match "${query}"`} />
+          ) : (
+            <TrackList tracks={visibleTracks} showArtist showAlbum />
+          )}
         </div>
       )}
 
       {tab === 'albums' && (
         <div className="library-page__tab-content">
-          <Cards.Albums albums={albums} />
+          <Cards.Albums albums={visibleAlbums} />
         </div>
       )}
       {tab === 'artists' && (
         <div className="library-page__tab-content">
-          <Cards.Artists artists={artists} />
+          <Cards.Artists artists={visibleArtists} />
         </div>
       )}
 

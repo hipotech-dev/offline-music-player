@@ -55,6 +55,8 @@ function Bootstrap() {
                 persistent: true,
                 onAction: () => void runScan(true),
               });
+            } else if (r.error) {
+              showToast(`Couldn't scan this phone: ${r.error}`, { variant: 'error' });
             } else if (r.added > 0) {
               showToast(`Found ${r.added} song${r.added === 1 ? '' : 's'} on your phone`, { variant: 'success' });
             }

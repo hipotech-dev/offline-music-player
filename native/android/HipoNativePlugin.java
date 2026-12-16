@@ -109,7 +109,15 @@ public class HipoNativePlugin extends Plugin {
             MediaStore.Audio.Media.DATE_ADDED,
             MediaStore.Audio.Media.DATE_MODIFIED
         };
-        String selection = MediaStore.Audio.Media.IS_MUSIC + " != 0 AND " + MediaStore.Audio.Media.DURATION + " >= 10000";
+        // Everything that is audio and long enough to be a song. (IS_MUSIC is NOT required:
+        // Android leaves it 0 for many real songs, e.g. files in Downloads or from messengers.)
+        String selection = MediaStore.Audio.Media.DURATION + " >= 30000 AND "
+            + MediaStore.Audio.Media.IS_RINGTONE + " = 0 AND "
+            + MediaStore.Audio.Media.IS_NOTIFICATION + " = 0 AND "
+            + MediaStore.Audio.Media.IS_ALARM + " = 0";
+        if (Build.VERSION.SDK_INT >= 29) {
+            projection = appendColumn(projection, MediaStore.Audio.Media.RELATIVE_PATH);
+        }
         JSArray tracks = new JSArray();
         try (Cursor c = ctx.getContentResolver().query(collection, projection, selection, null, MediaStore.Audio.Media.TITLE + " COLLATE NOCASE ASC")) {
             if (c != null) {
@@ -126,7 +134,9 @@ public class HipoNativePlugin extends Plugin {
                 int iYear = c.getColumnIndexOrThrow(MediaStore.Audio.Media.YEAR);
                 int iAdded = c.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_ADDED);
                 int iMod = c.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_MODIFIED);
+                int iRel = Build.VERSION.SDK_INT >= 29 ? c.getColumnIndex(MediaStore.Audio.Media.RELATIVE_PATH) : -1;
                 while (c.moveToNext()) {
+                    if (iRel >= 0 && isNonMusicFolder(c.getString(iRel))) continue;
                     long id = c.getLong(iId);
                     JSObject t = new JSObject();
                     t.put("id", id);
@@ -153,6 +163,27 @@ public class HipoNativePlugin extends Plugin {
         JSObject result = new JSObject();
         result.put("tracks", tracks);
         call.resolve(result);
+    }
+
+    private static String[] appendColumn(String[] cols, String extra) {
+        String[] out = new String[cols.length + 1];
+        System.arraycopy(cols, 0, out, 0, cols.length);
+        out[cols.length] = extra;
+        return out;
+    }
+
+    /** Voice recordings, call recordings and system sounds are not "music". */
+    private static boolean isNonMusicFolder(String relativePath) {
+        if (relativePath == null) return false;
+        String p = relativePath.toLowerCase();
+        if (p.contains("voice notes") || p.contains("voice recorder") || p.contains("call recordings")) return true;
+        for (String seg : p.split("/")) {
+            if (seg.equals("recordings") || seg.equals("call") || seg.equals("ringtones")
+                || seg.equals("notifications") || seg.equals("alarms")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Album/track thumbnail as base64 JPEG (API 29+), or null. */

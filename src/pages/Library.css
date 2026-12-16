@@ -85,3 +85,16 @@
   border-bottom: 1px solid var(--border);
   font-size: 16px;
 }
+
+.library-page__header-actions { display: flex; align-items: center; gap: var(--space-2); }
+.library-page__search { padding: 0 var(--space-4) var(--space-3); }
+.library-page__empty-actions { display: flex; flex-direction: column; align-items: center; gap: var(--space-3); }
+.library-page__sync-button {
+  width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center;
+  background: hsl(var(--accent-h) var(--accent-s) var(--accent-l) / 16%);
+  color: var(--accent); border: 1px solid var(--border);
+}
+.library-page__sync-button:active { transform: scale(0.94); }
+.library-page__sync-button:disabled { opacity: 0.8; }
+.library-page__sync-button--spinning svg { animation: lib-sync-spin 900ms linear infinite; }
+@keyframes lib-sync-spin { to { transform: rotate(360deg); } }

@@ -6,7 +6,7 @@ import { EmptyState } from '@/components/EmptyState';
 import { HorizontalScroller, PlaylistCard, TrackCard } from '@/components/Cards';
 import { TrackActionsMenu } from '@/components/TrackActionsMenu';
 import { usePlayerStore } from '@/stores/playerStore';
-import { UploadIcon, SearchIcon, SettingsIcon } from '@/components/icons';
+import { UploadIcon, SearchIcon } from '@/components/icons';
 import { greetingForNow } from '@/utils/format';
 import { useState } from 'react';
 import type { Track } from '@/types/models';
@@ -71,9 +71,6 @@ export function Home() {
   if (loaded && tracks.length === 0) {
     return (
       <div className="page home-empty">
-        <button className="home-settings-button home-settings-button--floating" onClick={() => navigate('/settings')} aria-label="Settings">
-          <SettingsIcon size={22} />
-        </button>
         <EmptyState
           icon={<UploadIcon size={28} />}
           title="Your music lives here"
@@ -94,11 +91,8 @@ export function Home() {
       </div>
       <div className="home-header-row">
         <h1 className="page-title font-display">{greetingForNow()}</h1>
-        <button className="home-settings-button" onClick={() => navigate('/settings')} aria-label="Settings">
-          <SettingsIcon size={22} />
-        </button>
       </div>
-      <button className="home-search-trigger" onClick={() => navigate('/search')} aria-label="Search music">
+      <button className="home-search-trigger" onClick={() => navigate('/library/songs?focus=search')} aria-label="Search music">
         <SearchIcon size={18} className="text-tertiary" />
         <span className="text-tertiary">Search music...</span>
       </button>

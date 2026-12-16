@@ -1,12 +1,12 @@
 import { NavLink } from 'react-router-dom';
-import { HomeIcon, LibraryIcon, PlaylistIcon, SearchIcon } from './icons';
+import { HomeIcon, LibraryIcon, PlaylistIcon, SettingsIcon } from './icons';
 import './BottomNavigation.css';
 
 const ITEMS = [
   { to: '/', label: 'Home', icon: HomeIcon, end: true },
   { to: '/library', label: 'Library', icon: LibraryIcon, end: false },
   { to: '/playlists', label: 'Playlists', icon: PlaylistIcon, end: false },
-  { to: '/search', label: 'Search', icon: SearchIcon, end: false },
+  { to: '/settings', label: 'Settings', icon: SettingsIcon, end: false },
 ];
 
 export function BottomNavigation() {
