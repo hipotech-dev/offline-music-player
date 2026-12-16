@@ -10,4 +10,4 @@ dist-ssr
 coverage
 
 # generated in CI by scripts/android-setup.sh
-android/
+/android/
